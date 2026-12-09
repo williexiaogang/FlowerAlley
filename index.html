@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#08110e">
+  <link rel="icon" type="image/png" href="./favicon.png">
+  <meta name="description" content="Three.js 与 GLSL 实时生成的粒子花境，支持手机浏览、画质切换与视频录制。">
+  <title>数字花境 · Generative Botanical Study</title>
+</head>
+<body>
+  <div id="poster" aria-hidden="true"><div class="poster-bloom"></div></div>
+  <main id="scene" aria-label="数字花境实时三维场景"></main>
+
+  <header class="chrome masthead">
+    <div class="identity">
+      <div class="brand-line">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <path d="M16 15C7 14 6 6 7 4c7-1 11 4 9 11Zm1 1c1-9 9-10 11-9 1 7-4 11-11 9Zm-1 1c9 1 10 9 9 11-7 1-11-4-9-11Zm-1-1c-1 9-9 10-11 9-1-7 4-11 11-9Z"/>
+          <circle cx="16" cy="16" r="2"/>
+        </svg>
+        <div>
+          <p class="overline">GENERATIVE BOTANICAL STUDY</p>
+          <h1>数字花境</h1>
+        </div>
+      </div>
+      <p class="subtitle">以参数雕塑花形，让粒子自然生长。</p>
+    </div>
+    <div class="live-block">
+      <span class="live-badge"><i></i>LIVE<span>实时生成</span></span>
+      <span id="hud">场景准备中</span>
+    </div>
+  </header>
+
+  <div id="loading" class="loading" role="status">正在播种光点…</div>
+
+  <footer class="chrome bottom-ui">
+    <p id="gesture-hint" class="gesture-hint">拖拽旋转 · 滚轮缩放 · 双击复位</p>
+    <div class="control-bar" role="toolbar" aria-label="花境场景控制">
+      <div class="control-group">
+        <button id="play" class="control-button icon-button" type="button" aria-label="暂停动画">
+          <svg class="icon-play" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m9 6 9 6-9 6V6Z"/></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg>
+          <span>暂停</span>
+        </button>
+        <button id="view-mode" class="control-button view-button" type="button" aria-label="切换到自由旋转视角" aria-pressed="false">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.5-5.8L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.5 5.8L4 15.3M4 20v-4.7h4.7"/></svg>
+          <span>旋转</span>
+        </button>
+      </div>
+      <span class="control-divider" aria-hidden="true"></span>
+      <button id="quality" class="control-button quality-button" type="button" aria-label="切换画质">均衡</button>
+      <button id="parameters-toggle" class="control-button parameters-button" type="button" aria-label="打开花形参数面板" aria-expanded="false" aria-controls="parameter-panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6"/></svg>
+        <span>参数</span><span id="parameter-flower" class="button-meta">山茶</span>
+      </button>
+      <span class="control-divider" aria-hidden="true"></span>
+      <button id="record" class="control-button record-button" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/></svg>
+        <span>录制 12 秒</span>
+      </button>
+      <a class="control-button download-button" href="./数字花境.mp4" download="数字花境.mp4" aria-label="下载已渲染的 MP4 成片">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-4-4 4 4 4-4M5 19h14"/></svg>
+        <span>成片</span>
+      </a>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite">轻量 GPU 粒子 · 无模型加载</p>
+  </footer>
+
+  <aside id="parameter-panel" class="parameter-panel" aria-labelledby="parameter-title" hidden>
+    <div class="parameter-header">
+      <div>
+        <p class="parameter-overline">BOTANICAL CONTROLS</p>
+        <h2 id="parameter-title">花形实验室</h2>
+      </div>
+      <button id="parameters-close" class="panel-close" type="button" aria-label="关闭参数面板">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <p class="parameter-intro">调整会实时作用于整片花境，每种花独立保存自己的参数。</p>
+
+    <form id="flower-form" class="parameter-form">
+      <section class="parameter-section selection-section" aria-labelledby="selection-title">
+        <div class="section-heading">
+          <h3 id="selection-title">花种与色彩</h3>
+          <span>01</span>
+        </div>
+        <label class="field-label" for="flower-species">花的种类</label>
+        <div class="select-control">
+          <select id="flower-species" aria-label="选择花的种类">
+            <option value="camellia">山茶 · Camellia</option>
+            <option value="narcissus">水仙 · Narcissus</option>
+            <option value="bellflower">风铃草 · Bellflower</option>
+            <option value="cypress">茑萝 · Cypress vine</option>
+          </select>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+        </div>
+        <div class="parameter-color">
+          <label for="flower-color">花冠颜色</label>
+          <div class="color-control">
+            <output for="flower-color" id="flower-color-value">#E8F0EB</output>
+            <input id="flower-color" type="color" data-flower-param="color" value="#e8f0eb" aria-label="花冠颜色">
+          </div>
+        </div>
+      </section>
+
+      <fieldset class="parameter-group">
+        <legend><span>花冠结构</span><span>02</span></legend>
+        <label class="parameter-row" for="flower-petals">
+          <span>花瓣 / 裂片</span><output for="flower-petals" id="flower-petals-value">10 枚</output>
+          <input id="flower-petals" type="range" data-flower-param="petalCount" data-unit=" 枚" min="3" max="12" step="1" value="10">
+        </label>
+        <label class="parameter-row" for="flower-length">
+          <span>花冠长度</span><output for="flower-length" id="flower-length-value">1.10</output>
+          <input id="flower-length" type="range" data-flower-param="corollaLength" min="0.65" max="2.4" step="0.05" value="1.1">
+        </label>
+        <label class="parameter-row" for="flower-width">
+          <span>花冠宽度</span><output for="flower-width" id="flower-width-value">1.00</output>
+          <input id="flower-width" type="range" data-flower-param="corollaWidth" min="0.45" max="1.7" step="0.05" value="1">
+        </label>
+        <label class="parameter-row" for="flower-opening">
+          <span>开口展开</span><output for="flower-opening" id="flower-opening-value">0.75</output>
+          <input id="flower-opening" type="range" data-flower-param="opening" min="0.1" max="1.4" step="0.05" value="0.75">
+        </label>
+        <label class="parameter-row" for="flower-curl">
+          <span>瓣缘反卷</span><output for="flower-curl" id="flower-curl-value">0.25</output>
+          <input id="flower-curl" type="range" data-flower-param="curl" min="0" max="1" step="0.05" value="0.25">
+        </label>
+        <label class="parameter-row" for="flower-layers">
+          <span>花瓣层数</span><output for="flower-layers" id="flower-layers-value">4 层</output>
+          <input id="flower-layers" type="range" data-flower-param="layerCount" data-unit=" 层" min="1" max="5" step="1" value="4">
+        </label>
+        <label class="parameter-row" for="flower-tube">
+          <span>花筒比例</span><output for="flower-tube" id="flower-tube-value">0.12</output>
+          <input id="flower-tube" type="range" data-flower-param="tubeRatio" min="0" max="0.8" step="0.02" value="0.12">
+        </label>
+        <label class="parameter-row" for="flower-center">
+          <span>花心大小</span><output for="flower-center" id="flower-center-value">1.00</output>
+          <input id="flower-center" type="range" data-flower-param="centerSize" min="0.4" max="1.8" step="0.05" value="1">
+        </label>
+      </fieldset>
+
+      <fieldset class="parameter-group">
+        <legend><span>茎叶与粒子</span><span>03</span></legend>
+        <label class="parameter-row" for="flower-stem">
+          <span>花茎长度</span><output for="flower-stem" id="flower-stem-value">2.70</output>
+          <input id="flower-stem" type="range" data-flower-param="stemHeight" min="1.5" max="4.2" step="0.1" value="2.7">
+        </label>
+        <label class="parameter-row" for="flower-leaves">
+          <span>叶片数量</span><output for="flower-leaves" id="flower-leaves-value">2 片</output>
+          <input id="flower-leaves" type="range" data-flower-param="leafCount" data-unit=" 片" min="0" max="8" step="1" value="2">
+        </label>
+        <label class="parameter-row" for="flower-leaf-width">
+          <span>叶片宽度</span><output for="flower-leaf-width" id="flower-leaf-width-value">1.00</output>
+          <input id="flower-leaf-width" type="range" data-flower-param="leafWidth" min="0.35" max="1.8" step="0.05" value="1">
+        </label>
+        <label class="parameter-row" for="flower-density">
+          <span>粒子密度</span><output for="flower-density" id="flower-density-value">100%</output>
+          <input id="flower-density" type="range" data-flower-param="density" data-unit="%" min="0.4" max="1.5" step="0.05" value="1">
+        </label>
+      </fieldset>
+
+      <section class="parameter-section generation-section" aria-labelledby="generation-title">
+        <div class="section-heading">
+          <h3 id="generation-title">生成</h3>
+          <span>04</span>
+        </div>
+        <label class="field-label" for="flower-seed">随机种子</label>
+        <div class="seed-control">
+          <input id="flower-seed" type="number" data-flower-param="seed" min="1" max="99999" step="1" value="71" inputmode="numeric">
+          <button id="flower-shuffle" class="shuffle-button" type="button" aria-label="随机更换种子" title="随机更换种子">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 6h3c5 0 5 12 10 12h4M16 21h5v-5M4 18h3c2.5 0 3.7-3 5-6M14 7.5c1-1 2-1.5 3-1.5h4"/></svg>
+            <span>Shuffle</span>
+          </button>
+        </div>
+        <p class="seed-hint">相同种子与参数会生成相同的花。</p>
+        <div class="parameter-actions">
+          <button id="flower-random" class="primary-action" type="button">随机花形</button>
+          <button id="flower-reset" class="secondary-action" type="button">恢复默认</button>
+        </div>
+      </section>
+    </form>
+  </aside>
+
+  <script type="module" src="./src/scene.js"></script>
+</body>
+</html>

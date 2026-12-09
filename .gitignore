@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.venv/
+
+.DS_Store
+**/.DS_Store
+*.log
+verification-shots/
+
+.env
+.env.*
+!.env.example
