@@ -1,12 +1,15 @@
 {
-  "name": "three-scene",
+  "name": "flower-alley",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "preview:bellflower": "node scripts/preview-bellflower.mjs",
+    "preview:flowers": "node scripts/preview-flowers.mjs",
+    "bench:generators": "node scripts/bench-generators.mjs"
   },
   "dependencies": {
     "three": "^0.180.0"

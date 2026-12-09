@@ -23,6 +23,7 @@
  *     and the logic is right; it proves nothing about frame rate.
  *   - Cropping and pixel comparison run through the project .venv + Pillow.
  *     Setup: python3 -m venv .venv && .venv/bin/python -m pip install Pillow
+ *     Windows: py -3 -m venv .venv && .venv\Scripts\python.exe -m pip install Pillow
  *     PYTHON can override the interpreter; runtime or measurement errors fail the check.
  *
  * What it checks
@@ -101,6 +102,7 @@ function parseArgs(argv) {
 
 const ARGS = parseArgs(process.argv.slice(2));
 const PROJECT = resolve(ARGS.dir);
+const IS_WINDOWS = process.platform === "win32";
 const SERVE_ROOT = existsSync(join(PROJECT, "dist", "index.html")) ? join(PROJECT, "dist") : PROJECT;
 
 /**
@@ -168,9 +170,19 @@ function finish(server) {
 const browserLookupErrors = [];
 
 function findBrowser() {
+  const programFiles = process.env.PROGRAMFILES || "C:\\Program Files";
+  const programFilesX86 = process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)";
+  const localAppData = process.env.LOCALAPPDATA || "";
   const candidates = [
     process.env.CHROME,
     process.env.CHROMIUM,
+    ...(IS_WINDOWS ? [
+      join(programFiles, "Google", "Chrome", "Application", "chrome.exe"),
+      join(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"),
+      join(localAppData, "Google", "Chrome", "Application", "chrome.exe"),
+      join(programFiles, "Microsoft", "Edge", "Application", "msedge.exe"),
+      join(programFilesX86, "Microsoft", "Edge", "Application", "msedge.exe"),
+    ] : []),
     "chromium",
     "chromium-browser",
     "google-chrome",
@@ -182,10 +194,13 @@ function findBrowser() {
       browserLookupErrors.push(`${candidate}: file does not exist`);
       continue;
     }
-    const command = `command -v ${candidate}`;
-    const which = spawnSync("sh", ["-c", command], { encoding: "utf8" });
-    if (which.status === 0 && which.stdout.trim()) return which.stdout.trim();
-    browserLookupErrors.push(`sh -c ${JSON.stringify(command)}: ${which.error?.message || which.stderr?.trim() || `exit ${which.status}`}`);
+    // Windows 没有 sh，用 where 在 PATH 里找可执行文件。
+    const which = IS_WINDOWS
+      ? spawnSync("where", [candidate], { encoding: "utf8" })
+      : spawnSync("sh", ["-c", `command -v ${candidate}`], { encoding: "utf8" });
+    const found = (which.stdout || "").trim().split(/\r?\n/)[0];
+    if (which.status === 0 && found) return found;
+    browserLookupErrors.push(`${IS_WINDOWS ? "where" : "sh -c"} ${JSON.stringify(candidate)}: ${which.error?.message || which.stderr?.trim() || `exit ${which.status}`}`);
   }
   return null;
 }
@@ -317,8 +332,8 @@ async function screenshot(url, file, width, height) {
 // ---------------------------------------------------------------------------
 // Local Python + Pillow helpers (crops, pixel statistics, pixel diff)
 // ---------------------------------------------------------------------------
-const LOCAL_PYTHON = join(PROJECT, ".venv", "bin", "python");
-const PYTHON = process.env.PYTHON || (existsSync(LOCAL_PYTHON) ? LOCAL_PYTHON : "python3");
+const LOCAL_PYTHON = IS_WINDOWS ? join(PROJECT, ".venv", "Scripts", "python.exe") : join(PROJECT, ".venv", "bin", "python");
+const PYTHON = process.env.PYTHON || (existsSync(LOCAL_PYTHON) ? LOCAL_PYTHON : (IS_WINDOWS ? "python" : "python3"));
 const PY = `
 import sys, json
 from PIL import Image, ImageChops, ImageStat

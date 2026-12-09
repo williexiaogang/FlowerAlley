@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
-import { createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry, FLOWER_PRESETS, createAtmosphereGeometry, createRibbonGeometry, createCodeSprite, mulberry32 } from './generators.js';
+import { createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry, FLOWER_PRESETS, createAtmosphereGeometry, createRibbonGeometry, createPhyllotaxisGeometry, mulberry32 } from './generators.js';
+import {
+  createSunflowerGeometry, createCherryGeometry, createTulipGeometry, createHydrangeaGeometry,
+  createLotusGeometry, createLilyGeometry, createDandelionGeometry, createOrchidGeometry,
+  createSpiderLilyGeometry, PETAL_RANGES, UNUSED_PARAMS,
+} from './generators-extra.js';
 import { createParticleMaterial, createRibbonMaterial } from './materials.js';
 
 // —— 总体预算：单场景、单时钟，移动端自动降低粒子数量，无模型与贴图下载 ——
@@ -24,10 +29,12 @@ const parameterPanel = document.getElementById('parameter-panel');
 const parameterForm = document.getElementById('flower-form');
 const parameterInputs = [...parameterForm.querySelectorAll('[data-flower-param]')];
 const status = document.getElementById('status');
+const hud = document.getElementById('hud');
 
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  // captureStream 录屏不需要 preserveDrawingBuffer，去掉它可以省下每帧一次缓冲拷贝。
+  renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
 } catch (error) {
   status.textContent = '当前浏览器无法启动 WebGL，请使用下载成片观看。';
   document.getElementById('loading').hidden = true;
@@ -77,10 +84,21 @@ scene.background = makeBackground();
 
 // —— 粒子花群：统一参数协议，各花种保留独立生成器、预设和取景 ——
 const flowerDefinitions = {
-  camellia: { label: '山茶', download: '数字花境.mp4', generator: createFlowerGeometry, tilt: 0, yaw: 0, scale: 1 },
-  narcissus: { label: '水仙', download: '水仙花境.mp4', generator: createDaffodilGeometry, tilt: 0, yaw: 0, scale: 1 },
-  bellflower: { label: '风铃草', download: null, generator: createBellflowerGeometry, tilt: 0.24, budTilt: 0.12, yaw: 0.10, scale: 1.12 },
-  cypress: { label: '茑萝', download: null, generator: createCypressVineGeometry, tilt: 0.30, yaw: 0.12, scale: 1.10 },
+  // public/ 里还没有成片：把 MP4 放进去后，把 download 改回文件名即可恢复「成片」按钮。
+  camellia: { label: '山茶', latin: 'Camellia japonica', download: null, generator: createFlowerGeometry, tilt: 0, yaw: 0, scale: 1 },
+  narcissus: { label: '水仙', latin: 'Narcissus pseudonarcissus', download: null, generator: createDaffodilGeometry, tilt: 0, yaw: 0, scale: 1 },
+  bellflower: { label: '风铃草', latin: 'Campanula medium', download: null, generator: createBellflowerGeometry, tilt: 0.38, budTilt: 0.12, yaw: 0.10, scale: 1.12 },
+  cypress: { label: '茑萝', latin: 'Ipomoea quamoclit', download: null, generator: createCypressVineGeometry, tilt: 0.30, yaw: 0.12, scale: 1.10 },
+  // 新花种：tilt 是花轴朝镜头倾的角度；花轴朝上的（郁金香、荷花）靠 tilt 把花口转向镜头。
+  sunflower: { label: '向日葵', latin: 'Helianthus annuus', download: null, generator: createSunflowerGeometry, tilt: 0, yaw: 0, scale: 0.92 },
+  cherry: { label: '樱花', latin: 'Prunus serrulata', download: null, generator: createCherryGeometry, tilt: 0.05, yaw: 0, scale: 1.15 },
+  tulip: { label: '郁金香', latin: 'Tulipa gesneriana', download: null, generator: createTulipGeometry, tilt: 0.42, budTilt: 0.12, yaw: 0.05, scale: 1 },
+  hydrangea: { label: '绣球', latin: 'Hydrangea macrophylla', download: null, generator: createHydrangeaGeometry, tilt: 0.12, yaw: 0, scale: 1.10 },
+  lotus: { label: '荷花', latin: 'Nelumbo nucifera', download: null, generator: createLotusGeometry, tilt: 0.55, budTilt: 0.10, yaw: 0.05, scale: 1 },
+  lily: { label: '百合', latin: 'Lilium auratum', download: null, generator: createLilyGeometry, tilt: 0.22, yaw: 0, scale: 1 },
+  dandelion: { label: '蒲公英', latin: 'Taraxacum officinale', download: null, generator: createDandelionGeometry, tilt: 0.30, yaw: 0, scale: 1.05 },
+  orchid: { label: '兰花', latin: 'Phalaenopsis aphrodite', download: null, generator: createOrchidGeometry, tilt: 0.12, yaw: 0, scale: 1.05 },
+  spiderlily: { label: '彼岸花', latin: 'Lycoris radiata', download: null, generator: createSpiderLilyGeometry, tilt: 0.18, yaw: 0, scale: 1 },
 };
 const requestedFlower = params.get('flower');
 let flowerType = Object.hasOwn(flowerDefinitions, requestedFlower) ? requestedFlower : 'camellia';
@@ -90,23 +108,25 @@ function createGeometry(type, seed, hero = false) {
 }
 const rand = mulberry32(20261208);
 const flowers = [];
-const heroGeometries = Object.fromEntries(Object.keys(flowerDefinitions).map((type) => [
-  type, createGeometry(type, flowerParams[type].seed, true),
-]));
+// 几何体按需生成：启动只建当前花种，切换时再补；参数改动时只重建已经建过的花种。
+function ensureGeometry(flower, type) {
+  if (!flower.geometries[type]) {
+    flower.geometries[type] = createGeometry(type, flowerParams[type].seed + flower.seedOffset, flower.hero);
+  }
+  return flower.geometries[type];
+}
 const heroMaterial = createParticleMaterial(shared, { opacity: 1.12, drift: 0.012 });
-const hero = new THREE.Points(heroGeometries[flowerType], heroMaterial);
+const hero = new THREE.Points(new THREE.BufferGeometry(), heroMaterial);
 hero.renderOrder = 4;
 scene.add(hero);
-flowers.push({ points: hero, geometries: heroGeometries, material: heroMaterial, base: new THREE.Vector3(), scale: 1, rotation: -0.15, opacity: 1.12, hero: true });
+const heroFlower = { points: hero, geometries: {}, material: heroMaterial, base: new THREE.Vector3(), scale: 1, rotation: -0.15, opacity: 1.12, hero: true, seedOffset: 0 };
+hero.geometry = ensureGeometry(heroFlower, flowerType);
+flowers.push(heroFlower);
 
 for (let i = 0; i < 8; i++) {
   const angle = (i / 8) * TAU + 0.28;
-  const geometries = Object.fromEntries(Object.keys(flowerDefinitions).map((type) => [
-    type, createGeometry(type, flowerParams[type].seed + 129 + i * 17),
-  ]));
   const opacity = 0.48 + rand() * 0.28;
   const material = createParticleMaterial(shared, { opacity, drift: 0.026 });
-  const points = new THREE.Points(geometries[flowerType], material);
   const base = new THREE.Vector3(
     Math.cos(angle) * (2.0 + rand() * 1.2),
     Math.sin(angle) * (2.5 + rand() * 1.25),
@@ -114,12 +134,15 @@ for (let i = 0; i < 8; i++) {
   );
   const scale = 0.46 + rand() * 0.48;
   const rotation = (rand() - 0.5) * 1.3;
-  points.position.copy(base);
-  points.scale.setScalar(scale);
-  points.rotation.set((rand() - 0.5) * 0.45, (rand() - 0.5) * 0.6, rotation);
-  points.renderOrder = 3;
-  scene.add(points);
-  flowers.push({ points, geometries, material, base, scale, rotation, opacity, phase: rand() * TAU, hero: false });
+  const flower = { points: null, geometries: {}, material, base, scale, rotation, opacity, phase: 0, hero: false, seedOffset: 129 + i * 17 };
+  flower.points = new THREE.Points(ensureGeometry(flower, flowerType), material);
+  flower.points.position.copy(base);
+  flower.points.scale.setScalar(scale);
+  flower.points.rotation.set((rand() - 0.5) * 0.45, (rand() - 0.5) * 0.6, rotation);
+  flower.points.renderOrder = 3;
+  scene.add(flower.points);
+  flower.phase = rand() * TAU;
+  flowers.push(flower);
 }
 
 const atmosphereMaterial = createParticleMaterial(shared, { opacity: 0.74, drift: 0.065 });
@@ -135,15 +158,19 @@ ribbons.frustumCulled = false;
 ribbons.renderOrder = 2;
 scene.add(ribbons);
 
-const codeSprite = createCodeSprite();
-codeSprite.position.set(-3.4, 0.2, -7.5);
-codeSprite.renderOrder = 0;
-scene.add(codeSprite);
+// 远景的叶序螺旋：与花瓣同源的黄金角点阵，花朵落在它中心的空眼里。
+const phyllotaxisMaterial = createParticleMaterial(shared, { opacity: 1, drift: 0.02 });
+const phyllotaxis = new THREE.Points(createPhyllotaxisGeometry(), phyllotaxisMaterial);
+phyllotaxis.position.set(0, 0.15, -8.2);
+phyllotaxis.rotation.set(-0.20, 0.12, 0.20);
+phyllotaxis.renderOrder = 0;
+scene.add(phyllotaxis);
 
 // —— 响应式取景与画质：减少粒子数量和像素比，不降低花朵结构完整性 ——
 const bufferSize = new THREE.Vector2();
 let quality = captureMode ? 'high' : (innerWidth < 700 ? 'balanced' : 'high');
-let degraded = false;
+let qualityManual = false;
+let particleTotal = 0;
 const qualitySettings = {
   eco: { label: '流畅', ratio: 0.43, dpr: 1 },
   balanced: { label: '均衡', ratio: 0.70, dpr: 1.25 },
@@ -158,16 +185,23 @@ function updatePointScale() {
 function applyQuality(next, automatic = false) {
   quality = next;
   const settings = qualitySettings[next];
+  particleTotal = 0;
   for (const flower of flowers) {
     const geometry = flower.points.geometry;
     const count = Math.floor(geometry.userData.fullCount * settings.ratio);
     geometry.setDrawRange(0, count);
+    particleTotal += count;
   }
-  atmosphere.geometry.setDrawRange(0, Math.floor(atmosphere.geometry.userData.fullCount * settings.ratio));
+  const atmosphereCount = Math.floor(atmosphere.geometry.userData.fullCount * settings.ratio);
+  atmosphere.geometry.setDrawRange(0, atmosphereCount);
+  particleTotal += atmosphereCount;
+  const phyllotaxisCount = Math.floor(phyllotaxis.geometry.userData.fullCount * settings.ratio);
+  phyllotaxis.geometry.setDrawRange(0, phyllotaxisCount);
+  particleTotal += phyllotaxisCount;
   if (!captureMode) renderer.setPixelRatio(Math.min(devicePixelRatio, settings.dpr));
   renderer.setSize(innerWidth, innerHeight);
   updatePointScale();
-  qualityButton.textContent = automatic ? '流畅 · 自动' : settings.label;
+  qualityButton.textContent = automatic ? `${settings.label} · 自动` : settings.label;
   qualityButton.setAttribute('aria-label', `当前${qualityButton.textContent}画质，点击切换`);
 }
 
@@ -175,6 +209,11 @@ function resize() {
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 0.72 ? 46 : 42;
   camera.updateProjectionMatrix();
+  // 视口宽度决定起始画质；用户没有手动选过画质时，窗口变宽或变窄都跟着调整。
+  if (!qualityManual && !captureMode) {
+    const auto = innerWidth < 700 ? 'balanced' : 'high';
+    if (auto !== quality) applyQuality(auto);
+  }
   renderer.setSize(innerWidth, innerHeight);
   updatePointScale();
   if (paused) draw();
@@ -185,6 +224,8 @@ const pointer = new THREE.Vector2();
 const pointerTarget = new THREE.Vector2();
 const lookTarget = new THREE.Vector3();
 let simT = 0;
+let frameDt = 1 / 60;
+let phyllotaxisBase = 1;
 let paused = reducedMotion;
 let recording = false;
 let recordReturnToFreeView = false;
@@ -213,7 +254,7 @@ function sample(t) {
   const wideZ = portrait ? 14.2 : 11.5;
   const closeZ = portrait ? 9.0 : 6.2;
   if (!freeView) {
-    pointer.lerp(pointerTarget, 0.06);
+    pointer.lerp(pointerTarget, 1 - Math.pow(0.94, frameDt * 60));
     camera.position.set(
       Math.sin(phase) * 0.32 + pointer.x * 0.22,
       0.22 + Math.sin(phase * 2) * 0.16 + pointer.y * 0.16,
@@ -249,7 +290,7 @@ function sample(t) {
   heroMaterial.uniforms.uOpacity.value = 1.12 * life.visibility;
   ribbonMaterial.uniforms.uOpacity.value = 0.46 * (1 - eased * 0.58);
   atmosphereMaterial.uniforms.uOpacity.value = 0.74 - eased * 0.16;
-  codeSprite.material.opacity = 0.18 * (1 - eased * 0.65);
+  phyllotaxisBase = 2.6 * (1 - eased * 0.30);
 }
 
 // —— 花种切换：共用镜头与生命周期，保留当前开花进度 ——
@@ -257,13 +298,15 @@ function updateFlowerUI() {
   const definition = flowerDefinitions[flowerType];
   speciesSelect.value = flowerType;
   document.getElementById('parameter-flower').textContent = definition.label;
+  document.getElementById('specimen-name').textContent = definition.latin;
+  hudText = ''; // 花种换了，种子读数要跟着刷新
   downloadButton.hidden = !definition.download;
   if (definition.download) {
     downloadButton.href = `./${definition.download}`;
     downloadButton.setAttribute('download', definition.download);
     downloadButton.setAttribute('aria-label', `下载已渲染的${definition.label}花 MP4 成片`);
   }
-  renderer.domElement.setAttribute('aria-label', `由光点组成的${definition.label}花、金色飘带与绿色粒子花境`);
+  renderer.domElement.setAttribute('aria-label', `由光点组成的${definition.label}花、黄金角叶序螺旋与金色飘带`);
   syncParameterForm();
 }
 
@@ -271,7 +314,7 @@ function setFlower(next, announce = true) {
   if (!flowerDefinitions[next] || recording) return;
   if (parameterRebuildTimer) flushParameterRebuild();
   flowerType = next;
-  for (const flower of flowers) flower.points.geometry = flower.geometries[flowerType];
+  for (const flower of flowers) flower.points.geometry = ensureGeometry(flower, flowerType);
   applyQuality(quality);
   sample(simT);
   updateFlowerUI();
@@ -294,36 +337,56 @@ function updateParameterOutputs() {
   for (const input of parameterInputs) {
     const output = document.getElementById(`${input.id}-value`);
     if (!output) continue;
+    if (input.type === 'range') {
+      // 已填充的轨道比例交给 CSS 画出来，滑块才有“刻度尺”的手感。
+      const span = Number(input.max) - Number(input.min);
+      input.style.setProperty('--p', `${span > 0 ? ((Number(input.value) - Number(input.min)) / span) * 100 : 0}%`);
+    }
     if (input.type === 'color') output.value = input.value.toUpperCase();
     else if (input.dataset.flowerParam === 'density') output.value = `${Math.round(Number(input.value) * 100)}%`;
     else output.value = `${Number(input.value).toFixed(input.step === '1' ? 0 : 2)}${input.dataset.unit || ''}`;
   }
 }
 
+// 「花瓣 / 裂片」滑杆的范围与标签跟着花种走：聚花型的「花瓣」其实是小花数量。
+const petalInput = document.getElementById('flower-petals');
+const petalLabel = document.getElementById('flower-petals-label');
+const DEFAULT_PETAL_RANGE = { min: 3, max: 12, label: '花瓣 / 裂片', unit: ' 枚' };
+function petalRange(type = flowerType) {
+  return PETAL_RANGES[type] || DEFAULT_PETAL_RANGE;
+}
+
 function syncParameterForm() {
   const current = flowerParams[flowerType];
-  for (const input of parameterInputs) input.value = current[input.dataset.flowerParam];
+  const range = petalRange();
+  petalInput.min = range.min;
+  petalInput.max = range.max;
+  petalInput.dataset.unit = range.unit;
+  petalLabel.textContent = range.label;
+  // 当前花种读不到的参数把整行收起。
+  const unused = UNUSED_PARAMS[flowerType] || [];
+  for (const input of parameterInputs) {
+    const row = input.closest('.parameter-row');
+    if (row) row.hidden = unused.includes(input.dataset.flowerParam);
+    input.value = current[input.dataset.flowerParam];
+  }
   updateParameterOutputs();
 }
 
 function rebuildFlower(type, announce = true) {
   if (recording || !flowerDefinitions[type]) return;
   const current = flowerParams[type];
-  const previousHero = heroGeometries[type];
-  heroGeometries[type] = createGeometry(type, current.seed, true);
-  if (flowerType === type) hero.geometry = heroGeometries[type];
-  previousHero.dispose();
-  for (let i = 1; i < flowers.length; i++) {
-    const flower = flowers[i];
+  for (const flower of flowers) {
     const previous = flower.geometries[type];
-    flower.geometries[type] = createGeometry(type, current.seed + 129 + (i - 1) * 17);
+    if (!previous) continue; // 这个花种还没生成过，等切换时再按新参数建
+    flower.geometries[type] = createGeometry(type, current.seed + flower.seedOffset, flower.hero);
     if (flowerType === type) flower.points.geometry = flower.geometries[type];
     previous.dispose();
   }
   applyQuality(quality);
   sample(simT);
   draw();
-  if (announce) status.textContent = `已生成 ${current.petalCount} 瓣${flowerDefinitions[type].label} · 种子 ${current.seed}`;
+  if (announce) status.textContent = `已生成${flowerDefinitions[type].label} · ${petalRange(type).label} ${current.petalCount} · 种子 ${current.seed}`;
 }
 
 function flushParameterRebuild() {
@@ -358,7 +421,7 @@ parametersToggle.addEventListener('click', () => {
   if (recording) return;
   const open = parameterPanel.hidden;
   setParameterPanel(open);
-  if (open) status.textContent = `${flowerDefinitions[flowerType].label}参数面板已打开，四种花共用同一套控制`;
+  if (open) status.textContent = `${flowerDefinitions[flowerType].label}参数面板已打开，所有花种共用同一套控制`;
 });
 parametersClose.addEventListener('click', () => {
   setParameterPanel(false);
@@ -383,13 +446,14 @@ seedShuffleButton.addEventListener('click', () => {
 });
 document.getElementById('flower-random').addEventListener('click', () => {
   const current = flowerParams[flowerType];
+  const range = petalRange();
   const seed = current.seed % 99999 + 1;
   const random = mulberry32(seed * 7919);
   const color = new THREE.Color().setHSL(random(), 0.42 + random() * 0.38, 0.56 + random() * 0.20);
   flowerParams[flowerType] = {
     ...current,
     color: `#${color.getHexString()}`,
-    petalCount: 3 + Math.floor(random() * 10),
+    petalCount: range.min + Math.floor(random() * (range.max - range.min + 1)),
     corollaLength: 0.70 + random() * 1.55,
     corollaWidth: 0.50 + random() * 1.10,
     opening: 0.20 + random() * 1.10,
@@ -405,17 +469,12 @@ document.getElementById('flower-random').addEventListener('click', () => {
   syncParameterForm();
   queueFlowerRebuild();
 });
-addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && !parameterPanel.hidden) {
-    setParameterPanel(false);
-    parametersToggle.focus();
-  }
-});
-
-// —— 性能读数：用于验证，也在慢速设备上自动降一次画质 ——
+// —— 性能读数：用于验证，也在慢速设备上自动降档 ——
 let frameCount = 0;
 let fps = 60;
 let metricStart = performance.now();
+let lowFpsWindows = 0;
+let degradedSteps = 0;
 function updateMetrics() {
   frameCount++;
   const now = performance.now();
@@ -424,29 +483,65 @@ function updateMetrics() {
     fps = Math.round((frameCount * 1000) / elapsed);
     frameCount = 0;
     metricStart = now;
+    lowFpsWindows = fps < 26 ? lowFpsWindows + 1 : 0;
     window.__METRICS__ = {
       fps,
       drawCalls: renderer.info.render.calls,
-      particles: flowers.reduce((sum, f) => sum + f.points.geometry.drawRange.count, 0) + atmosphere.geometry.drawRange.count,
+      particles: particleTotal,
       pixelRatio: renderer.getPixelRatio(),
     };
-    if (!captureMode && !degraded && !recording && quality === 'balanced' && simT > 4 && fps < 26) {
-      degraded = true;
-      applyQuality('eco', true);
-      status.textContent = '已自动切换为流畅画质';
+    // 连续两个统计窗口都低于 26 FPS 才降一档，最多自动降两档。
+    const order = ['high', 'balanced', 'eco'];
+    const index = order.indexOf(quality);
+    if (!captureMode && !recording && lowFpsWindows >= 2 && degradedSteps < 2 && index < order.length - 1 && simT > 4) {
+      degradedSteps += 1;
+      lowFpsWindows = 0;
+      applyQuality(order[index + 1], true);
+      status.textContent = `帧率偏低，已自动切换为${qualitySettings[quality].label}画质`;
     }
   }
 }
 
+// 读数只留作品自己的信息：种子与光点数。帧率放进 title，性能数据仍在 window.__METRICS__。
+let hudText = '';
+let hudUpdatedAt = 0;
+function updateHud() {
+  const now = performance.now();
+  // hudText 被清空代表花种刚换过：即使还在节流窗口内也要立刻刷新，否则暂停时读数会停在上一朵花。
+  if (hudText !== '' && now - hudUpdatedAt < 500) return;
+  hudUpdatedAt = now;
+  const next = `种子 ${flowerParams[flowerType].seed} · ${Math.round(particleTotal / 1000)}K 光点`;
+  const title = `${fps} FPS`;
+  if (next === hudText) return;
+  hudText = next;
+  hud.textContent = next;
+  hud.title = title;
+}
+
+// 12 格花期刻度：一格一秒，对应 12 秒循环。
+const phaseTicks = [...document.querySelectorAll('#phase-meter i')];
+let phaseTick = -1;
+function updatePhaseMeter() {
+  const next = Math.min(phaseTicks.length - 1, Math.floor(((simT % DURATION) + DURATION) % DURATION));
+  if (next === phaseTick) return;
+  phaseTick = next;
+  for (const [index, tick] of phaseTicks.entries()) tick.classList.toggle('on', index <= next);
+}
+
 function draw() {
   if (freeView) controls.update();
+  // 螺旋离镜头太近会铺满画面，按距离淡出。
+  const spiralDistance = camera.position.distanceTo(phyllotaxis.position);
+  phyllotaxisMaterial.uniforms.uOpacity.value = phyllotaxisBase * THREE.MathUtils.smoothstep(spiralDistance, 6, 13);
   renderer.render(scene, camera);
-  document.getElementById('hud').textContent = `${fps} FPS · ${Math.round((window.__METRICS__?.particles || 0) / 1000)}K 粒子`;
+  updatePhaseMeter();
+  updateHud();
 }
 
 function updatePlayButton() {
-  playButton.querySelector('.icon-play').hidden = !paused;
-  playButton.querySelector('.icon-pause').hidden = paused;
+  // SVG 元素没有 hidden 这个 IDL 属性，只能切换属性，否则图标不会变。
+  playButton.querySelector('.icon-play').toggleAttribute('hidden', !paused);
+  playButton.querySelector('.icon-pause').toggleAttribute('hidden', paused);
   playButton.querySelector('span').textContent = paused ? '播放' : '暂停';
   playButton.setAttribute('aria-label', paused ? '播放动画' : '暂停动画');
 }
@@ -461,6 +556,7 @@ let accumulator = 0;
 const STEP = 1 / 60;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.1);
+  frameDt = dt;
   if (!paused) {
     accumulator += dt;
     while (accumulator >= STEP) {
@@ -519,6 +615,8 @@ viewButton.addEventListener('click', () => {
 renderer.domElement.addEventListener('dblclick', resetFreeCamera);
 qualityButton.addEventListener('click', () => {
   if (recording) return;
+  degradedSteps = 2; // 手动选过画质后不再自动降档
+  qualityManual = true;
   const order = ['eco', 'balanced', 'high'];
   applyQuality(order[(order.indexOf(quality) + 1) % order.length]);
   status.textContent = `已切换为${qualitySettings[quality].label}画质`;
@@ -532,7 +630,10 @@ renderer.domElement.addEventListener('pointermove', (event) => {
 });
 renderer.domElement.addEventListener('pointerleave', () => pointerTarget.set(0, 0));
 addEventListener('keydown', (event) => {
-  if (event.code === 'Space' && (event.target === document.body || event.target === renderer.domElement)) {
+  if (event.key === 'Escape' && !parameterPanel.hidden) {
+    setParameterPanel(false);
+    parametersToggle.focus();
+  } else if (event.code === 'Space' && (event.target === document.body || event.target === renderer.domElement)) {
     event.preventDefault();
     togglePlay();
   }

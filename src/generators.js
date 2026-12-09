@@ -11,7 +11,7 @@ export function mulberry32(seed) {
   };
 }
 
-function shufflePoints(data, rand) {
+export function shufflePoints(data, rand) {
   const order = Array.from({ length: data.position.length / 3 }, (_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
@@ -30,7 +30,7 @@ function shufflePoints(data, rand) {
 export const FLOWER_PRESETS = {
   camellia: {
     color: '#e8f0eb', petalCount: 10, corollaLength: 1.10, corollaWidth: 1,
-    opening: 0.75, curl: 0.25, layerCount: 4, tubeRatio: 0.12, centerSize: 1,
+    opening: 0.75, curl: 0.25, layerCount: 3, tubeRatio: 0.12, centerSize: 1,
     stemHeight: 2.7, leafCount: 2, leafWidth: 1, density: 1, seed: 71,
   },
   narcissus: {
@@ -39,7 +39,7 @@ export const FLOWER_PRESETS = {
     stemHeight: 2.7, leafCount: 2, leafWidth: 0.55, density: 1, seed: 71,
   },
   bellflower: {
-    color: '#df86ad', petalCount: 5, corollaLength: 1.35, corollaWidth: 1,
+    color: '#df86ad', petalCount: 5, corollaLength: 1.55, corollaWidth: 1,
     opening: 0.80, curl: 0.30, layerCount: 1, tubeRatio: 0.45, centerSize: 1,
     stemHeight: 2.7, leafCount: 4, leafWidth: 1, density: 1, seed: 71,
   },
@@ -50,7 +50,7 @@ export const FLOWER_PRESETS = {
   },
 };
 
-function flowerSettings(type, options) {
+export function flowerSettings(type, options) {
   const settings = { ...FLOWER_PRESETS[type], ...options };
   const clamp = THREE.MathUtils.clamp;
   return {
@@ -94,21 +94,25 @@ export function createFlowerGeometry(options = {}) {
     data.meta.push(...(metaData || [0, 0, 0, 0]));
   }
 
+  // 层次靠“越往内越短、越窄、越高”分开：外层平展、内层向上收成杯形，
+  // 每层轮廓落在外层的暗区里，层层叠叠才分得开，不会糊成一团。
   const layers = Array.from({ length: settings.layerCount }, (_, layerIndex) => ({
-    count: Math.max(3, settings.petalCount - layerIndex),
-    length: settings.corollaLength * (1 - layerIndex * 0.15) * (0.82 + settings.opening * 0.24),
-    width: 0.40 * settings.corollaWidth * (1 - layerIndex * 0.14),
+    count: Math.max(3, settings.petalCount - layerIndex * 2),
+    length: settings.corollaLength * (1 - layerIndex * 0.20) * (0.82 + settings.opening * 0.24),
+    width: 0.40 * settings.corollaWidth * (1 - layerIndex * 0.18),
     samples: count(480 * (1 - layerIndex * 0.14), 140 * (1 - layerIndex * 0.14)),
-    z: -0.20 + layerIndex * 0.15,
-    rise: (0.14 + layerIndex * 0.055) * (0.72 + settings.opening * 0.35),
-    root: 0.18 - layerIndex * 0.018,
+    z: -0.22 + layerIndex * 0.22,
+    rise: (0.12 + layerIndex * 0.10) * (0.72 + settings.opening * 0.35),
+    root: 0.20 - layerIndex * 0.022,
   }));
 
   for (const [layerIndex, layer] of layers.entries()) {
     for (let petal = 0; petal < layer.count; petal++) {
-      const angle = (petal / layer.count) * Math.PI * 2 + layerIndex * 0.43 + (rand() - 0.5) * 0.24;
-      const length = layer.length * (0.86 + rand() * 0.28);
-      const width = layer.width * (0.86 + rand() * 0.28);
+      // 层与层之间错开一个黄金角，内层花瓣正好落在外层花瓣的缝隙里。
+      const angle = (petal / layer.count) * Math.PI * 2 + layerIndex * 2.3999632 + (rand() - 0.5) * 0.20;
+      // 长度抖动收窄：同层花瓣的瓣尖半径接近，轮廓才是清晰的一圈，而不是参差的毛边。
+      const length = layer.length * (0.93 + rand() * 0.14);
+      const width = layer.width * (0.92 + rand() * 0.16);
       const edgeCurl = (0.025 + rand() * 0.045) * (0.45 + settings.curl * 1.8);
       const petalSeed = rand();
       const delay = layerIndex * 0.14 + petalSeed * 0.10 + (petal / layer.count) * 0.05;
@@ -126,8 +130,8 @@ export function createFlowerGeometry(options = {}) {
         let v = rand() * 2 - 1;
         const distribution = rand();
         // 45% 描外轮廓、45% 组成纵向纹理，其余少量粒子保留花瓣体积。
-        if (distribution < 0.45) v = (v < 0 ? -1 : 1) * (0.90 + rand() * 0.10);
-        else if (distribution < 0.90) v = Math.round(v * veinSegments) / veinSegments + (rand() - 0.5) * 0.025;
+        if (distribution < 0.40) v = (v < 0 ? -1 : 1) * (0.90 + rand() * 0.10);
+        else if (distribution < 0.75) v = Math.round(v * veinSegments) / veinSegments + (rand() - 0.5) * 0.025;
 
         const edgeWave = 1 + Math.sin(u * Math.PI * 3 + petalSeed * Math.PI * 2) * edgeWaveStrength;
         // 较圆的瓣缘与较宽的花瓣，避免继续像放射状雏菊。
@@ -149,8 +153,11 @@ export function createFlowerGeometry(options = {}) {
         const budX = Math.cos(budAngle) * budRadius - Math.sin(budAngle) * budSide;
         const budY = Math.sin(budAngle) * budRadius + Math.cos(budAngle) * budSide;
         const budZ = -0.03 + u * (1.18 + layerIndex * 0.035) + Math.sin(Math.PI * u) * 0.025;
-        const onVein = distribution >= 0.45 && distribution < 0.90;
-        const edgeBoost = Math.abs(v) > 0.88 ? 2.0 : (onVein ? 1.45 : 0.48);
+        // 轮廓只在瓣尖附近提亮，根部与中段压暗：外层花瓣变成“暗底亮边”，
+        // 内层的轮廓线落进外层的暗区，前后层次才读得出来。
+        const rim = THREE.MathUtils.smoothstep(u, 0.28, 0.92);
+        const onVein = distribution >= 0.40 && distribution < 0.75;
+        const edgeBoost = Math.abs(v) > 0.88 ? 0.35 + rim * 1.85 : (onVein ? 0.55 + rim * 0.95 : 0.55 + rim * 0.45);
         point(
           x, y, z, petalColor, 0.016 + rand() * 0.016, edgeBoost * (0.55 + rand() * 0.45), 0,
           [u, v, angle, petalSeed], [length, width, layerIndex, delay], [budX, budY, budZ],
@@ -445,7 +452,7 @@ export function createDaffodilGeometry(options = {}) {
 
 export const BELLFLOWER_DEFAULTS = FLOWER_PRESETS.bellflower;
 
-// —— 风铃草：直立 U 形合瓣花冠、五浅裂下垂卷边、五枚雄蕊与下伸花茎 ——
+// —— 风铃草：钟形合瓣花筒 + 宽圆裂片外翻后卷，萼片自子房外展，三裂柱头伸出花口 ——
 export function createBellflowerGeometry(options = {}) {
   const settings = flowerSettings('bellflower', options);
   const hero = settings.hero === true;
@@ -476,130 +483,198 @@ export function createBellflowerGeometry(options = {}) {
     data.meta.push(...(metaData || [0, 0, 0, 0]));
   }
 
-  function corollaSurface(u, theta, layerIndex = 0) {
-    const lobe = 0.5 + 0.5 * Math.cos(theta * petalCount);
-    const rim = Math.pow(u, 8);
+  // 花冠沿中脉分成两段：下部花筒鼓成钟腹，上部裂片外翻后卷。
+  const layers = Math.max(1, settings.layerCount);
+  const tubeShare = 0.58 + 0.20 * settings.tubeRatio;
+  const tubeLength = corollaLength * tubeShare;
+  const lobeLength = corollaLength * (1 - tubeShare);
+  const lobeArc = lobeLength * (0.82 + 0.22 * opening);
+  const bellyRadius = 0.60 * bellWidth;
+  const neckRadius = 0.16 * bellWidth;
+  const baseY = -0.04;
+  const lobeStep = TAU / petalCount;
+  const lobeSeeds = Array.from({ length: petalCount }, () => rand());
+
+  function tubeSurface(v, theta, layerIndex = 0) {
     const layerScale = 1 - layerIndex * 0.10;
-    const neckLength = 0.05 + settings.tubeRatio * 0.18;
-    const bodyProgress = THREE.MathUtils.clamp((u - neckLength) / (1 - neckLength), 0, 1);
-    const roundedBody = Math.sqrt(Math.max(0, 1 - Math.pow(1 - bodyProgress, 2)));
-    const lobeProgress = THREE.MathUtils.smoothstep(u, 0.70, 1);
-    const lobeShape = Math.pow(lobe, 1.4);
-    const rolledEdge = Math.sin(lobeProgress * Math.PI);
-    const rimFlare = (0.025 + opening * 0.050 + curl * 0.040) * rim * lobe
-      + curl * 0.16 * rolledEdge * lobeShape;
-    const radius = (0.055 + 0.56 * bellWidth * roundedBody * (0.94 + opening * 0.06)
-      + rimFlare) * layerScale;
-    const lobeDrop = 0.12 * rolledEdge - (0.16 + curl * 0.18) * Math.pow(lobeProgress, 2);
-    const axial = corollaLength * (1 - layerIndex * 0.06) * u
-      + corollaLength * (0.035 * rim * lobe + lobeDrop * lobeShape)
-      + curl * 0.075 * rim * (lobe - 0.20);
-    const twist = theta + 0.025 * Math.sin(u * Math.PI) + layerIndex * 0.20;
-    return [Math.cos(twist) * radius, -0.12 + axial, Math.sin(twist) * radius, lobe];
+    // 钟形：底部圆钝，随后一路向上放宽到花口，不收束，再由裂片接过去外翻。
+    const swell = 1 - Math.pow(1 - v, 1.9);
+    const rib = Math.pow(0.5 + 0.5 * Math.cos(theta * petalCount), 24);
+    const radius = (neckRadius + (bellyRadius - neckRadius) * swell) * layerScale * (1 - 0.018 * rib);
+    const axial = baseY + tubeLength * (1 - layerIndex * 0.06) * v;
+    const twist = theta + 0.02 * Math.sin(v * Math.PI) + layerIndex * 0.20;
+    return [Math.cos(twist) * radius, axial, Math.sin(twist) * radius];
+  }
+
+  function rimPoint(layerIndex = 0) {
+    return [bellyRadius * (1 - layerIndex * 0.10), baseY + tubeLength * (1 - layerIndex * 0.06)];
+  }
+
+  // 裂片中脉的走向：从花口沿花筒切线出发，越翻越平，瓣尖再向后卷。
+  const SPINE_STEPS = 32;
+  const flareAngle = 0.95 + opening * 0.88;
+  const recurve = curl * 0.55;
+  const spine = [[0, 0]];
+  for (let i = 1; i <= SPINE_STEPS; i++) {
+    const s = (i - 0.5) / SPINE_STEPS;
+    const alpha = 0.20 + (flareAngle - 0.20) * Math.pow(s, 0.85) + recurve * Math.pow(s, 3.2);
+    const [r, y] = spine[i - 1];
+    spine.push([r + Math.sin(alpha) * lobeArc / SPINE_STEPS, y + Math.cos(alpha) * lobeArc / SPINE_STEPS]);
+  }
+
+  function spineAt(s) {
+    const f = THREE.MathUtils.clamp(s, 0, 1) * SPINE_STEPS;
+    const i = Math.min(SPINE_STEPS - 1, Math.floor(f));
+    const t = f - i;
+    return [spine[i][0] + (spine[i + 1][0] - spine[i][0]) * t, spine[i][1] + (spine[i + 1][1] - spine[i][1]) * t];
+  }
+
+  // 裂片在花口处彼此相连，向上逐渐收成宽圆的瓣尖，裂缺因此是窄 V 形。
+  function lobeHalfWidth(s) {
+    return lobeStep * 0.51 * Math.pow(Math.max(0, 1 - Math.pow(s, 1.6)), 0.75);
+  }
+
+  function lobeSurface(lobeIndex, s, w, layerIndex = 0) {
+    const seed = lobeSeeds[lobeIndex % petalCount];
+    const [rimRadius, rimY] = rimPoint(layerIndex);
+    const [dr, dy] = spineAt(s);
+    const theta = lobeIndex * lobeStep + layerIndex * 0.20 + w * lobeHalfWidth(s);
+    const rib = Math.exp(-Math.pow(w / 0.16, 2)) * (1 - s * 0.6);
+    const cup = 0.40 * w * w * Math.pow(s, 0.8) * lobeArc;
+    const sway = (seed - 0.5) * 0.16 * s * lobeArc;
+    const radius = (rimRadius + dr - 0.05 * Math.abs(w) * lobeArc * s) * (1 - 0.018 * rib);
+    const axial = rimY + dy - cup + sway;
+    return [Math.cos(theta) * radius, axial, Math.sin(theta) * radius, seed];
   }
 
   function budSurface(u, theta) {
-    const radius = 0.025 + 0.17 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.68);
-    return [Math.cos(theta) * radius, -0.10 + corollaLength * 0.94 * u, Math.sin(theta) * radius];
+    const radius = 0.03 + 0.20 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.68);
+    return [Math.cos(theta) * radius, baseY + 0.02 + corollaLength * 0.92 * u, Math.sin(theta) * radius];
   }
 
-  const corollaCount = count(6800, 1500);
-  for (let i = 0; i < corollaCount; i++) {
-    const distribution = rand();
-    let u = rand();
+  const tubeCount = count(4000, 900);
+  for (let i = 0; i < tubeCount; i++) {
+    const layerIndex = i % layers;
+    const v = rand();
     let theta = rand() * TAU;
-    if (distribution < 0.16) u = 0.91 + rand() * 0.09;
-    else if (distribution < 0.52) {
-      theta = Math.round(theta / TAU * petalCount) / petalCount * TAU + (rand() - 0.5) * 0.022;
-    }
-    const [x, y, z, lobe] = corollaSurface(u, theta, i % settings.layerCount);
+    // 中脉略密，暗示五条主脉，但不做成硬棱。
+    if (rand() < 0.10) theta = Math.round(theta / lobeStep) * lobeStep + (rand() - 0.5) * 0.09;
+    const [x, y, z] = tubeSurface(v, theta, layerIndex);
+    const u = v * tubeShare;
     const bud = budSurface(u, theta);
-    const rim = Math.pow(u, 7);
-    const color = petalBase.clone().lerp(petalRim, 0.08 + u * 0.18 + rim * lobe * 0.35)
-      .multiplyScalar(0.78 + rand() * 0.36);
-    const edgeBoost = distribution < 0.16 ? 1.45 : (distribution < 0.52 ? 1.14 : 0.92);
-    point(x, y, z, color, 0.016 + rand() * 0.017 + rim * 0.003,
-      edgeBoost * (0.70 + rand() * 0.30), 7, [u, 0, theta, rand()], null, bud);
+    const color = petalBase.clone().lerp(petalRim, 0.05 + v * 0.14).multiplyScalar(0.80 + rand() * 0.34);
+    point(x, y, z, color, 0.016 + rand() * 0.017, 0.72 + rand() * 0.28, 7, [u, 0, theta, rand()], null, bud);
   }
 
-  const rimCount = count(650, 150);
-  for (let i = 0; i < rimCount; i++) {
-    const theta = i / rimCount * TAU + (rand() - 0.5) * 0.012;
-    const [x, y, z, lobe] = corollaSurface(1, theta, i % settings.layerCount);
-    const bud = budSurface(1, theta);
-    const color = petalRim.clone().multiplyScalar(0.75 + rand() * 0.34 + lobe * 0.08);
-    point(x, y, z, color, 0.016 + rand() * 0.013, 0.64 + rand() * 0.34, 7,
-      [1, 0, theta, rand()], null, bud);
+  const lobeCount = count(4400, 960);
+  for (let i = 0; i < lobeCount; i++) {
+    const layerIndex = i % layers;
+    const lobeIndex = Math.floor(rand() * petalCount);
+    let s = rand();
+    while (rand() > lobeHalfWidth(s) / (lobeStep * 0.51)) s = rand();
+    const w = rand() * 2 - 1;
+    const [x, y, z, seed] = lobeSurface(lobeIndex, s, w, layerIndex);
+    const theta = lobeIndex * lobeStep + w * lobeHalfWidth(s);
+    const u = tubeShare + s * (1 - tubeShare);
+    const bud = budSurface(u, theta);
+    const edge = Math.pow(Math.abs(w), 3);
+    const color = petalBase.clone().lerp(petalRim, 0.16 + s * 0.22 + edge * 0.30)
+      .multiplyScalar(0.80 + rand() * 0.34);
+    point(x, y, z, color, 0.016 + rand() * 0.016, 0.74 + rand() * 0.26, 7, [u, 0, theta, seed], null, bud);
   }
 
+  // 裂片边缘补一圈，让外翻的瓣形在粒子云里保持清晰轮廓。
+  const marginCount = count(900, 200);
+  for (let i = 0; i < marginCount; i++) {
+    const layerIndex = i % layers;
+    const lobeIndex = Math.floor(rand() * petalCount);
+    const s = Math.pow(rand(), 0.75);
+    const side = rand() < 0.5 ? -1 : 1;
+    const w = side * (1 - rand() * 0.07);
+    const [x, y, z, seed] = lobeSurface(lobeIndex, s, w, layerIndex);
+    const theta = lobeIndex * lobeStep + w * lobeHalfWidth(s);
+    const u = tubeShare + s * (1 - tubeShare);
+    const bud = budSurface(u, theta);
+    const color = petalRim.clone().multiplyScalar(0.76 + rand() * 0.32);
+    point(x, y, z, color, 0.016 + rand() * 0.013, 0.66 + rand() * 0.32, 7, [u, 0, theta, seed], null, bud);
+  }
+
+  const stamenReach = tubeLength * 0.56;
   for (let stamen = 0; stamen < 5; stamen++) {
     const theta = stamen / 5 * TAU + 0.32;
     const samples = count(80, 28);
     for (let i = 0; i < samples; i++) {
       const u = rand();
-      const anther = u > 0.76;
-      const t = anther ? (u - 0.76) / 0.24 : u / 0.76;
-      const radial = (anther ? 0.14 + Math.sin(t * Math.PI) * 0.025 : 0.035 + t * 0.105) * settings.centerSize;
-      const axial = anther ? corollaLength * 0.68 + (t - 0.5) * 0.14 : 0.02 + t * corollaLength * 0.68;
-      const side = anther ? (rand() - 0.5) * 0.055 : (rand() - 0.5) * 0.012;
+      const anther = u > 0.72;
+      const t = anther ? (u - 0.72) / 0.28 : u / 0.72;
+      const radial = (anther ? 0.16 + Math.sin(t * Math.PI) * 0.03 : 0.05 + t * 0.11) * settings.centerSize;
+      const axial = anther ? stamenReach + (t - 0.5) * 0.16 : 0.03 + t * stamenReach;
+      const side = anther ? (rand() - 0.5) * 0.06 : (rand() - 0.5) * 0.012;
       const x = Math.cos(theta) * radial - Math.sin(theta) * side;
       const z = Math.sin(theta) * radial + Math.cos(theta) * side;
       const color = (anther ? antherBase : filamentBase).clone().multiplyScalar(0.72 + rand() * 0.38);
-      point(x, axial - 0.08, z, color, anther ? 0.022 + rand() * 0.012 : 0.010 + rand() * 0.010,
+      point(x, baseY + axial, z, color, anther ? 0.022 + rand() * 0.012 : 0.010 + rand() * 0.010,
         0.52 + rand() * 0.42, 1);
     }
   }
 
-  const pistilCount = count(220, 70);
+  // 花柱粗而直，柱头三裂，每裂向外上方卷起。
+  const styleTop = tubeLength * 0.97;
+  const pistilCount = count(260, 80);
   for (let i = 0; i < pistilCount; i++) {
     const u = rand();
     const theta = rand() * TAU;
-    const radius = (0.018 + 0.025 * Math.sin(Math.PI * u)) * settings.centerSize;
-    const axial = 0.01 + u * corollaLength * 0.84;
+    const radius = (0.030 + 0.012 * Math.sin(Math.PI * u)) * settings.centerSize;
+    const axial = 0.02 + u * styleTop;
     const color = pistilBase.clone().multiplyScalar(0.72 + rand() * 0.38);
-    point(Math.cos(theta) * radius, axial - 0.08, Math.sin(theta) * radius, color,
-      0.013 + rand() * 0.012, 0.48 + rand() * 0.40, 1);
+    point(Math.cos(theta) * radius, baseY + axial, Math.sin(theta) * radius, color,
+      0.016 + rand() * 0.012, 0.55 + rand() * 0.40, 1);
   }
   for (let lobe = 0; lobe < 3; lobe++) {
-    const theta = lobe / 3 * TAU;
-    const samples = count(55, 18);
+    const theta = lobe / 3 * TAU + 0.4;
+    const samples = count(90, 26);
     for (let i = 0; i < samples; i++) {
       const u = rand();
-      const radial = (0.025 + u * 0.095) * settings.centerSize;
-      const axial = corollaLength * 0.81 + Math.sin(u * Math.PI * 0.75) * 0.09;
+      const spread = (rand() - 0.5) * 0.05;
+      const radial = (0.03 + 0.17 * Math.pow(u, 0.8)) * settings.centerSize;
+      const axial = styleTop + 0.13 * Math.sin(u * Math.PI * 0.82) - 0.06 * u * u;
+      const x = Math.cos(theta) * radial - Math.sin(theta) * spread;
+      const z = Math.sin(theta) * radial + Math.cos(theta) * spread;
       const color = pistilBase.clone().lerp(new THREE.Color(0xf0e9b6), u * 0.5).multiplyScalar(0.78 + rand() * 0.30);
-      point(Math.cos(theta) * radial, axial - 0.08, Math.sin(theta) * radial, color,
-        0.016 + rand() * 0.012, 0.60 + rand() * 0.36, 1);
+      point(x, baseY + axial, z, color, 0.018 + rand() * 0.012, 0.62 + rand() * 0.36, 1);
     }
   }
 
-  const ovaryCount = count(300, 90);
+  const ovaryCount = count(320, 95);
   for (let i = 0; i < ovaryCount; i++) {
     const ratio = (i + 0.5) / ovaryCount;
     const theta = i * goldenAngle;
-    const radius = 0.18 * Math.sqrt(ratio);
-    const y = -0.13 - Math.sqrt(Math.max(0, 1 - ratio)) * 0.18;
+    const radius = 0.17 * Math.sqrt(ratio);
+    const y = baseY - 0.02 - Math.sqrt(Math.max(0, 1 - ratio)) * 0.26;
     point(Math.cos(theta) * radius, y, Math.sin(theta) * radius, sepalBase,
       0.014 + rand() * 0.014, 0.34 + rand() * 0.36, 2);
   }
 
+  // 萼片与裂片互生，自子房顶部向四周平展并略微下垂。
   for (let sepal = 0; sepal < 5; sepal++) {
-    const angle = sepal / 5 * TAU + 0.18;
+    const angle = sepal / 5 * TAU + lobeStep * 0.5;
     const sepalSeed = rand();
-    const samples = count(130, 45);
+    const sepalLength = 0.44;
+    const samples = count(150, 48);
     for (let i = 0; i < samples; i++) {
       const u = rand();
-      const v = rand() * 2 - 1;
-      const width = 0.11 * Math.pow(Math.sin(Math.PI * u), 0.62);
-      const radial = 0.07 + u * 0.25;
+      let v = rand() * 2 - 1;
+      if (rand() < 0.25) v = (rand() - 0.5) * 0.12;
+      const width = 0.115 * Math.pow(Math.sin(Math.PI * Math.pow(u, 0.75)), 0.7);
+      const radial = 0.13 + sepalLength * u * 0.94;
+      const y = baseY - 0.05 + sepalLength * (0.30 * u - 0.62 * u * u);
       const side = v * width;
       const x = Math.cos(angle) * radial - Math.sin(angle) * side;
       const z = Math.sin(angle) * radial + Math.cos(angle) * side;
-      const y = -0.12 - u * 0.30 - Math.sin(Math.PI * u * 0.75) * 0.05;
-      const budRadius = 0.04 + 0.17 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.62);
+      const budRadius = 0.05 + 0.19 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.62);
       const bud = [
         Math.cos(angle) * budRadius - Math.sin(angle) * side * 0.42,
-        -0.10 + u * corollaLength * 0.78,
+        baseY + 0.02 + u * corollaLength * 0.78,
         Math.sin(angle) * budRadius + Math.cos(angle) * side * 0.42,
       ];
       point(x, y, z, sepalBase, 0.017 + rand() * 0.014, 0.52 + rand() * 0.38, 4,
@@ -607,20 +682,21 @@ export function createBellflowerGeometry(options = {}) {
     }
   }
 
+  const stemTop = baseY - 0.24;
   const stemCount = count(760, 240);
   for (let i = 0; i < stemCount; i++) {
     const progress = rand();
-    const y = -0.24 - progress * stemHeight;
+    const y = stemTop - progress * stemHeight;
     const x = -0.48 * (1 - Math.cos(progress * Math.PI * 0.5)) + (rand() - 0.5) * 0.034;
-    const z = -0.12 + Math.sin(progress * Math.PI) * 0.08 + (rand() - 0.5) * 0.038;
+    const z = -0.06 + Math.sin(progress * Math.PI) * 0.08 + (rand() - 0.5) * 0.038;
     point(x, y, z, leafBase, 0.014 + rand() * 0.016, 0.42 + rand() * 0.36, 2);
   }
 
   for (let leaf = 0; leaf < leafCount; leaf++) {
     const direction = leaf % 2 === 0 ? -1 : 1;
     const progress = (leaf + 0.65) / Math.max(1, leafCount + 0.5);
-    const rootY = -0.24 - progress * (stemHeight - 0.35);
-    const stemProgress = (-rootY - 0.24) / stemHeight;
+    const rootY = stemTop - progress * (stemHeight - 0.35);
+    const stemProgress = (stemTop - rootY) / stemHeight;
     const stemX = -0.48 * (1 - Math.cos(stemProgress * Math.PI * 0.5));
     const length = 0.68 + rand() * 0.34;
     const lift = 0.25 + rand() * 0.28;
@@ -633,7 +709,7 @@ export function createBellflowerGeometry(options = {}) {
       const width = 0.23 * settings.leafWidth * Math.pow(Math.sin(Math.PI * u), 0.72) * (0.90 + leafSeed * 0.20);
       const x = stemX + direction * (0.04 + u * length);
       const y = rootY + u * lift + v * width;
-      const z = -0.11 + Math.sin(Math.PI * u) * 0.075 + v * v * 0.025;
+      const z = -0.06 + Math.sin(Math.PI * u) * 0.075 + v * v * 0.025;
       const color = leafBase.clone().lerp(sepalBase, Math.max(0, 1 - Math.abs(v) * 4) * 0.28)
         .multiplyScalar(0.68 + rand() * 0.38);
       point(x, y, z, color, 0.014 + rand() * 0.016, 0.40 + rand() * 0.38, 3);
@@ -715,20 +791,22 @@ export function createCypressVineGeometry(options = {}) {
   }
 
   const corollaCount = count(7000, 1600);
+  const lobeStep = TAU / settings.petalCount;
   for (let i = 0; i < corollaCount; i++) {
     const distribution = rand();
     let u = rand();
     let theta = rand() * TAU;
-    if (distribution < 0.16) u = 0.92 + rand() * 0.08;
-    else if (distribution < 0.50) {
-      theta = Math.round(theta / TAU * settings.petalCount) / settings.petalCount * TAU + (rand() - 0.5) * 0.018;
-    }
+    // 花口补一圈亮边；中脉只留少量略宽的粒子，不再压成硬棱。
+    const onRim = distribution < 0.16;
+    const onRib = !onRim && distribution < 0.26;
+    if (onRim) u = 0.92 + rand() * 0.08;
+    else if (onRib) theta = Math.round(theta / lobeStep) * lobeStep + (rand() - 0.5) * 0.09;
     const [x, y, z, throat, lobe] = corollaSurface(u, theta, i % settings.layerCount);
     const bud = budSurface(u, theta);
     const rim = Math.pow(u, 7);
     const color = petalBase.clone().lerp(throatBase, throat * 0.76 + rim * Math.max(0, lobe) * 0.08)
       .multiplyScalar(0.76 + rand() * 0.36);
-    const edgeBoost = distribution < 0.16 ? 1.42 : (distribution < 0.50 ? 1.12 : 0.90);
+    const edgeBoost = onRim ? 1.42 : (onRib ? 1.08 : 0.92);
     point(x, y, z, color, 0.015 + rand() * 0.017 + rim * 0.003,
       edgeBoost * (0.70 + rand() * 0.30), 6, [u, 0, theta, rand()], null, bud);
   }
@@ -935,33 +1013,47 @@ export function createRibbonGeometry({ bands = 2, lines = 22, segments = 144 } =
   return geometry;
 }
 
-// —— 代码纹理：把参考视频中的“生成艺术草稿”气质留在远景里 ——
-export function createCodeSprite() {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 1024;
-  const context = canvas.getContext('2d');
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.font = '18px monospace';
-  context.fillStyle = 'rgba(163, 190, 173, 0.58)';
-  const lines = [
-    'const garden = new Field(seed);', 'for each petal in flower {', '  u = sample(0, 1);',
-    '  width = sin(PI * u) ^ 0.72;', '  radial = root + u * length;', '  lift = curl * u * u;',
-    '  point.position = surface(u, v);', '  point.color = dew + variation;', '}',
-    'goldenAngle = PI * (3 - sqrt(5));', 'r = R * sqrt(i / N);', 'theta = i * goldenAngle;',
-    'noise.advect(particles, time);', 'bloom = smoothstep(0, 1, phase);', 'camera.dolly(target);',
-    'field.add(ribbon.curve(t));', 'render(garden, atmosphere);',
-  ];
-  for (let row = 0; row < 43; row++) {
-    const text = lines[row % lines.length];
-    context.fillText(`${String(row + 1).padStart(2, '0')}  ${text}`, 12, 30 + row * 23);
+// —— 叶序螺旋：与花瓣同源的黄金角点阵，留在远景当“另一尺度的生成痕迹” ——
+// 花朵正好落在螺旋中心的空眼里；斐波那契序号的点用金色提亮，留下可读的生成指纹。
+export function createPhyllotaxisGeometry({ count = 12000, innerRadius = 2.8, outerRadius = 8.8, seed = 1373 } = {}) {
+  const rand = mulberry32(seed);
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  const fibonacci = new Set([1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233, 377, 610, 987, 1597, 2584, 4181]);
+  const sage = new THREE.Color(0x6f9c88);
+  const deep = new THREE.Color(0x2c5648);
+  const gold = new THREE.Color(0xe0bd62);
+  const positions = [], colors = [], sizes = [], seeds = [], alphas = [], parts = [], metas = [];
+  const span = outerRadius * outerRadius - innerRadius * innerRadius;
+  for (let i = 0; i < count; i++) {
+    const ratio = (i + 0.5) / count;
+    // 环带上等面积密度（r² 线性增长），螺旋臂才不会被内圈挤扁。
+    const radius = Math.sqrt(innerRadius * innerRadius + span * ratio);
+    const theta = i * goldenAngle;
+    const x = Math.cos(theta) * radius + (rand() - 0.5) * 0.05;
+    const y = Math.sin(theta) * radius + (rand() - 0.5) * 0.05;
+    const z = (rand() - 0.5) * 0.18;
+    const inner = THREE.MathUtils.smoothstep(radius, innerRadius, innerRadius + 1.6);
+    const outer = 1 - THREE.MathUtils.smoothstep(radius, outerRadius - 2.6, outerRadius);
+    const node = fibonacci.has(i);
+    const color = node ? gold : deep.clone().lerp(sage, rand()).multiplyScalar(0.55 + rand() * 0.45);
+    positions.push(x, y, z);
+    colors.push(color.r, color.g, color.b);
+    sizes.push(node ? 0.240 : 0.065 + Math.pow(rand(), 3) * 0.150);
+    seeds.push(rand());
+    alphas.push((node ? 0.95 : 0.40 + rand() * 0.46) * inner * outer);
+    parts.push(8);
+    metas.push(radius, theta, 0, 0);
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.minFilter = THREE.LinearFilter;
-  texture.generateMipmaps = false;
-  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, opacity: 0.18, depthWrite: false });
-  const sprite = new THREE.Sprite(material);
-  sprite.scale.set(4.6, 9.2, 1);
-  return sprite;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(positions.slice(), 3));
+  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(sizes, 1));
+  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
+  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(alphas, 1));
+  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(parts, 1));
+  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(new Float32Array(count * 4), 4));
+  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(metas, 4));
+  geometry.userData.fullCount = count;
+  return geometry;
 }
