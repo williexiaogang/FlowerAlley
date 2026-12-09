@@ -79,7 +79,7 @@ scene.background = makeBackground();
 const flowerDefinitions = {
   camellia: { label: '山茶', download: '数字花境.mp4', generator: createFlowerGeometry, tilt: 0, yaw: 0, scale: 1 },
   narcissus: { label: '水仙', download: '水仙花境.mp4', generator: createDaffodilGeometry, tilt: 0, yaw: 0, scale: 1 },
-  bellflower: { label: '风铃草', download: null, generator: createBellflowerGeometry, tilt: -0.32, budTilt: 0.12, yaw: 0.08, scale: 1.12 },
+  bellflower: { label: '风铃草', download: null, generator: createBellflowerGeometry, tilt: 0.24, budTilt: 0.12, yaw: 0.10, scale: 1.12 },
   cypress: { label: '茑萝', download: null, generator: createCypressVineGeometry, tilt: 0.30, yaw: 0.12, scale: 1.10 },
 };
 const requestedFlower = params.get('flower');

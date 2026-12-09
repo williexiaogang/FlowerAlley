@@ -79,7 +79,7 @@ const particleVertex = /* glsl */ `
       p.z += sin(sepalBloom * 3.1415926) * 0.10 * u;
       sizeBloom = sepalBloom;
     } else if (aPart > 4.5) {
-      // 合瓣花冠由收拢芽芯展开；风铃草使用独立的 part 7，保留下垂钟形的侧背轮廓。
+      // 合瓣花冠由收拢芽芯展开；风铃草使用独立的 part 7，保留饱满钟腹的侧背轮廓。
       float u = aPetal.x;
       float theta = aPetal.z;
       float coronaBloom = smoothstep(0.20, 0.88, bloom);

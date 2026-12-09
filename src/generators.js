@@ -445,7 +445,7 @@ export function createDaffodilGeometry(options = {}) {
 
 export const BELLFLOWER_DEFAULTS = FLOWER_PRESETS.bellflower;
 
-// —— 风铃草：下垂合瓣钟形花冠、浅裂瓣缘、五枚雄蕊与上弯花茎 ——
+// —— 风铃草：直立 U 形合瓣花冠、五浅裂下垂卷边、五枚雄蕊与下伸花茎 ——
 export function createBellflowerGeometry(options = {}) {
   const settings = flowerSettings('bellflower', options);
   const hero = settings.hero === true;
@@ -481,21 +481,26 @@ export function createBellflowerGeometry(options = {}) {
     const rim = Math.pow(u, 8);
     const layerScale = 1 - layerIndex * 0.10;
     const neckLength = 0.05 + settings.tubeRatio * 0.18;
-    const expansion = THREE.MathUtils.smoothstep(u, neckLength, 0.78);
-    const roundedBody = Math.pow(expansion, 0.44);
-    const mouthTaper = 1 - 0.16 * THREE.MathUtils.smoothstep(u, 0.72, 1);
-    const rimFlare = (0.025 + opening * 0.055 + curl * 0.045) * rim * lobe;
-    const radius = (0.055 + 0.50 * bellWidth * roundedBody * mouthTaper * (0.92 + opening * 0.08)
+    const bodyProgress = THREE.MathUtils.clamp((u - neckLength) / (1 - neckLength), 0, 1);
+    const roundedBody = Math.sqrt(Math.max(0, 1 - Math.pow(1 - bodyProgress, 2)));
+    const lobeProgress = THREE.MathUtils.smoothstep(u, 0.70, 1);
+    const lobeShape = Math.pow(lobe, 1.4);
+    const rolledEdge = Math.sin(lobeProgress * Math.PI);
+    const rimFlare = (0.025 + opening * 0.050 + curl * 0.040) * rim * lobe
+      + curl * 0.16 * rolledEdge * lobeShape;
+    const radius = (0.055 + 0.56 * bellWidth * roundedBody * (0.94 + opening * 0.06)
       + rimFlare) * layerScale;
+    const lobeDrop = 0.12 * rolledEdge - (0.16 + curl * 0.18) * Math.pow(lobeProgress, 2);
     const axial = corollaLength * (1 - layerIndex * 0.06) * u
-      + corollaLength * 0.045 * rim * lobe - curl * 0.10 * rim * (lobe - 0.20);
+      + corollaLength * (0.035 * rim * lobe + lobeDrop * lobeShape)
+      + curl * 0.075 * rim * (lobe - 0.20);
     const twist = theta + 0.025 * Math.sin(u * Math.PI) + layerIndex * 0.20;
-    return [Math.cos(twist) * radius, 0.12 - axial, Math.sin(twist) * radius, lobe];
+    return [Math.cos(twist) * radius, -0.12 + axial, Math.sin(twist) * radius, lobe];
   }
 
   function budSurface(u, theta) {
     const radius = 0.025 + 0.17 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.68);
-    return [Math.cos(theta) * radius, 0.10 - corollaLength * 0.94 * u, Math.sin(theta) * radius];
+    return [Math.cos(theta) * radius, -0.10 + corollaLength * 0.94 * u, Math.sin(theta) * radius];
   }
 
   const corollaCount = count(6800, 1500);
@@ -540,7 +545,7 @@ export function createBellflowerGeometry(options = {}) {
       const x = Math.cos(theta) * radial - Math.sin(theta) * side;
       const z = Math.sin(theta) * radial + Math.cos(theta) * side;
       const color = (anther ? antherBase : filamentBase).clone().multiplyScalar(0.72 + rand() * 0.38);
-      point(x, 0.08 - axial, z, color, anther ? 0.022 + rand() * 0.012 : 0.010 + rand() * 0.010,
+      point(x, axial - 0.08, z, color, anther ? 0.022 + rand() * 0.012 : 0.010 + rand() * 0.010,
         0.52 + rand() * 0.42, 1);
     }
   }
@@ -552,7 +557,7 @@ export function createBellflowerGeometry(options = {}) {
     const radius = (0.018 + 0.025 * Math.sin(Math.PI * u)) * settings.centerSize;
     const axial = 0.01 + u * corollaLength * 0.84;
     const color = pistilBase.clone().multiplyScalar(0.72 + rand() * 0.38);
-    point(Math.cos(theta) * radius, 0.08 - axial, Math.sin(theta) * radius, color,
+    point(Math.cos(theta) * radius, axial - 0.08, Math.sin(theta) * radius, color,
       0.013 + rand() * 0.012, 0.48 + rand() * 0.40, 1);
   }
   for (let lobe = 0; lobe < 3; lobe++) {
@@ -563,7 +568,7 @@ export function createBellflowerGeometry(options = {}) {
       const radial = (0.025 + u * 0.095) * settings.centerSize;
       const axial = corollaLength * 0.81 + Math.sin(u * Math.PI * 0.75) * 0.09;
       const color = pistilBase.clone().lerp(new THREE.Color(0xf0e9b6), u * 0.5).multiplyScalar(0.78 + rand() * 0.30);
-      point(Math.cos(theta) * radial, 0.08 - axial, Math.sin(theta) * radial, color,
+      point(Math.cos(theta) * radial, axial - 0.08, Math.sin(theta) * radial, color,
         0.016 + rand() * 0.012, 0.60 + rand() * 0.36, 1);
     }
   }
@@ -573,7 +578,7 @@ export function createBellflowerGeometry(options = {}) {
     const ratio = (i + 0.5) / ovaryCount;
     const theta = i * goldenAngle;
     const radius = 0.18 * Math.sqrt(ratio);
-    const y = 0.13 + Math.sqrt(Math.max(0, 1 - ratio)) * 0.18;
+    const y = -0.13 - Math.sqrt(Math.max(0, 1 - ratio)) * 0.18;
     point(Math.cos(theta) * radius, y, Math.sin(theta) * radius, sepalBase,
       0.014 + rand() * 0.014, 0.34 + rand() * 0.36, 2);
   }
@@ -590,11 +595,11 @@ export function createBellflowerGeometry(options = {}) {
       const side = v * width;
       const x = Math.cos(angle) * radial - Math.sin(angle) * side;
       const z = Math.sin(angle) * radial + Math.cos(angle) * side;
-      const y = 0.12 + u * 0.30 + Math.sin(Math.PI * u * 0.75) * 0.05;
+      const y = -0.12 - u * 0.30 - Math.sin(Math.PI * u * 0.75) * 0.05;
       const budRadius = 0.04 + 0.17 * bellWidth * Math.pow(Math.sin(Math.PI * u), 0.62);
       const bud = [
         Math.cos(angle) * budRadius - Math.sin(angle) * side * 0.42,
-        0.10 - u * corollaLength * 0.78,
+        -0.10 + u * corollaLength * 0.78,
         Math.sin(angle) * budRadius + Math.cos(angle) * side * 0.42,
       ];
       point(x, y, z, sepalBase, 0.017 + rand() * 0.014, 0.52 + rand() * 0.38, 4,
@@ -605,7 +610,7 @@ export function createBellflowerGeometry(options = {}) {
   const stemCount = count(760, 240);
   for (let i = 0; i < stemCount; i++) {
     const progress = rand();
-    const y = 0.24 + progress * stemHeight;
+    const y = -0.24 - progress * stemHeight;
     const x = -0.48 * (1 - Math.cos(progress * Math.PI * 0.5)) + (rand() - 0.5) * 0.034;
     const z = -0.12 + Math.sin(progress * Math.PI) * 0.08 + (rand() - 0.5) * 0.038;
     point(x, y, z, leafBase, 0.014 + rand() * 0.016, 0.42 + rand() * 0.36, 2);
@@ -614,8 +619,8 @@ export function createBellflowerGeometry(options = {}) {
   for (let leaf = 0; leaf < leafCount; leaf++) {
     const direction = leaf % 2 === 0 ? -1 : 1;
     const progress = (leaf + 0.65) / Math.max(1, leafCount + 0.5);
-    const rootY = 0.24 + progress * (stemHeight - 0.35);
-    const stemProgress = (rootY - 0.24) / stemHeight;
+    const rootY = -0.24 - progress * (stemHeight - 0.35);
+    const stemProgress = (-rootY - 0.24) / stemHeight;
     const stemX = -0.48 * (1 - Math.cos(stemProgress * Math.PI * 0.5));
     const length = 0.68 + rand() * 0.34;
     const lift = 0.25 + rand() * 0.28;
