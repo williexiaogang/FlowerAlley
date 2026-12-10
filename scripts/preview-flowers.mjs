@@ -65,16 +65,9 @@ function samplePoint(geometry, i, bloom, phase) {
     alpha = meta[i * 4 + 1] + (1 - meta[i * 4 + 1]) * local;
     swell = Math.sin(local * Math.PI) * 0.08;
   } else if (part > 9.5) {
-    if (meta[i * 4 + 1] > 0.5) {
-      const open = smooth(bloom, meta[i * 4], Math.min(1, meta[i * 4] + 0.55));
-      mix = open;
-      alpha = (0.14 + 0.86 * open) * (1 - smooth(phase, 4.25, 5.45));
-      swell = Math.sin(open * Math.PI) * 0.10;
-    } else {
-      const grow = smooth(bloom, 0.30, 0.64);
-      mix = grow;
-      alpha = grow * 0.92;
-    }
+    const grow = smooth(bloom, meta[i * 4 + 1], meta[i * 4 + 1] + 0.5);
+    mix = grow;
+    alpha = grow;
   }
   return {
     x: bud[i * 3] + (position[i * 3] - bud[i * 3]) * mix,

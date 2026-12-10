@@ -16,7 +16,7 @@ export const PETAL_RANGES = {
   hydrangea: { min: 3, max: 6, label: '小花花瓣', unit: ' 瓣' },
   lotus: { min: 5, max: 12, label: '花瓣', unit: ' 枚' },
   lily: { min: 3, max: 8, label: '花被片', unit: ' 枚' },
-  dandelion: { min: 12, max: 40, label: '舌状花', unit: ' 枚' },
+  dandelion: { min: 16, max: 72, label: '种子数量', unit: ' 颗' },
   orchid: { min: 1, max: 5, label: '花朵数量', unit: ' 朵' },
   spiderlily: { min: 3, max: 9, label: '小花数量', unit: ' 朵' },
 };
@@ -66,7 +66,7 @@ export const EXTRA_PRESETS = {
     stemHeight: 3.0, leafCount: 4, leafWidth: 0.5, density: 1, seed: 71,
   },
   dandelion: {
-    color: '#f5d02a', petalCount: 24, corollaLength: 0.90, corollaWidth: 1,
+    color: '#f2f5fb', petalCount: 32, corollaLength: 1.15, corollaWidth: 1,
     opening: 0.90, curl: 0.10, layerCount: 2, tubeRatio: 0, centerSize: 1,
     stemHeight: 2.6, leafCount: 2, leafWidth: 1, density: 1, seed: 71,
   },
@@ -89,7 +89,8 @@ Object.assign(FLOWER_PRESETS, EXTRA_PRESETS);
 function createCloud(type, options) {
   const settings = flowerSettings(type, options);
   const range = PETAL_RANGES[type];
-  if (range) settings.petalCount = Math.round(clamp(settings.petalCount, range.min, range.max));
+  // flowerSettings 把花瓣数限制在山茶的 3–12，新花按自己的范围重新取值（没传就用预设值）。
+  if (range) settings.petalCount = Math.round(clamp(options.petalCount ?? FLOWER_PRESETS[type].petalCount, range.min, range.max));
   const hero = settings.hero === true;
   const rand = mulberry32(settings.seed);
   const data = { position: [], bud: [], color: [], size: [], seed: [], alpha: [], part: [], petal: [], meta: [] };
@@ -717,102 +718,139 @@ export function createLilyGeometry(options = {}) {
   return cloud.finish();
 }
 
-// —— 蒲公英：舌状花先开后谢，随后种子长成绒球，再随风散去 ——
-// 舌状花用 part 10 且 aMeta.y = 1；种子 aMeta.x 是起飞顺序（越靠上越早走）。
+// —— 蒲公英：只画绒球。种子从花托长出、长成冠毛球，再随风散去 ——
+// 「花瓣」滑杆 = 种子数量；「层数」= 每颗种子冠毛的轮数；「开口展开」= 冠毛的张开角度；花冠颜色 = 冠毛的颜色。
+// part 10 的 aMeta = (起飞顺序, 生长延迟, 亮度倍率, 每颗种子各自的随机数)。
 export function createDandelionGeometry(options = {}) {
   const cloud = createCloud('dandelion', options);
-  const { settings, rand, count, point } = cloud;
+  const { settings, hero, rand, count, point } = cloud;
   const { petalCount, corollaLength, corollaWidth, opening, curl, layerCount, centerSize } = settings;
-  const rayBase = new THREE.Color(settings.color);
-  const rayTip = rayBase.clone().lerp(new THREE.Color(0xfff3a0), 0.40);
-  const rayRoot = rayBase.clone().lerp(new THREE.Color(0xe09a1a), 0.45);
-  const beakBase = new THREE.Color(0xd9cba6);
-  const pappusBase = new THREE.Color(0xeef3fa);
-  const acheneBase = new THREE.Color(0x8a6a3c);
-  const receptacleBase = new THREE.Color(0xcfd8b0);
-  const bractBase = new THREE.Color(0x5f8a52);
+  const tint = new THREE.Color(settings.color);
+  const pappusBase = tint.clone().lerp(new THREE.Color(0xffffff), 0.25);
+  const hubBase = tint.clone().lerp(new THREE.Color(0xfff4d0), 0.50);
+  const acheneDark = new THREE.Color(0x6b5326);
+  const acheneLight = new THREE.Color(0xb39455);
+  const beakBase = new THREE.Color(0xd6c69c);
+  const beakPale = new THREE.Color(0xf1e9cf);
+  const receptacleBase = new THREE.Color(0x8f9a70);
+  const bractBase = new THREE.Color(0x4d7345);
   const leafBase = new THREE.Color(0x4f7d58);
-  const headRadius = 0.16 * centerSize;
-  const budAt = budSurface(placeZ, { radius: 0.22, height: 0.30, base: -0.05 });
-  const rings = Math.max(1, layerCount);
-
-  for (let ring = 0; ring < rings; ring++) {
-    // 外圈更平展，内圈更直立：「层数」= 舌状花的环数。
-    const spread = rings === 1 ? 0.95 : 0.55 + ring / (rings - 1) * 0.75;
-    const samples = count(64, 15);
-    for (let i = 0; i < petalCount; i++) {
-      const angle = (i + ring * 0.5) / petalCount * TAU + (rand() - 0.5) * 0.08;
-      const length = corollaLength * 0.52 * (0.90 + rand() * 0.20);
-      const elevation = spread * (0.50 + opening * 0.50);
-      const spine = buildSpine(length, (s) => elevation + (0.15 + curl * 0.50) * s, 10, headRadius * 0.80, 0.0);
-      const delay = 0.02 + ring * 0.06 + rand() * 0.10;
-      addPetal(cloud, {
-        angle, width: 0.048 * corollaWidth * (0.90 + rand() * 0.20), spine, samples, budAt, part: 10,
-        profile: (u) => Math.pow(Math.sin(Math.PI * Math.pow(u, 0.60)), 0.42) * (1 - 0.20 * u),
-        rimShare: 0.42, veinShare: 0.28, rimBoost: 1.5, veinBoost: 1.05, fillBoost: 0.85,
-        colorAt: (u) => rayRoot.clone().lerp(rayBase, smoothstep(u, 0.0, 0.35)).lerp(rayTip, smoothstep(u, 0.60, 1.0)),
-        cup: 0.25, meta: [delay, 1, 1, 0],
-      });
-    }
-  }
-
-  // 花托与总苞：舌状花谢掉以后还留着，撑起整颗绒球。
-  const receptacle = count(240, 60);
-  for (let i = 0; i < receptacle; i++) {
-    const ratio = (i + 0.5) / receptacle;
-    const theta = i * GOLDEN;
-    const r = headRadius * Math.sqrt(ratio);
-    const z = headRadius * 0.55 * Math.sqrt(1 - ratio) + (rand() - 0.5) * 0.01;
-    point(Math.cos(theta) * r, Math.sin(theta) * r, z,
-      receptacleBase.clone().multiplyScalar(0.80 + rand() * 0.35), 0.013 + rand() * 0.010, 0.50 + rand() * 0.30, 2);
-  }
-  const bracts = count(300, 80);
-  for (let i = 0; i < bracts; i++) {
-    const u = rand();
-    const theta = rand() * TAU;
-    const r = headRadius * (0.85 + 0.55 * u);
-    point(Math.cos(theta) * r, Math.sin(theta) * r, 0.02 - u * 0.26,
-      bractBase.clone().multiplyScalar(0.75 + rand() * 0.40), 0.013 + rand() * 0.012, 0.35 + rand() * 0.30, 2);
-  }
-
-  // 种子：瘦果 + 细喙 + 伞状冠毛，方向按黄金角铺满整个球面。
-  const seeds = count(64, 16);
+  const headRadius = 0.17 * centerSize;
   const clockRadius = corollaLength * 0.80 * (0.80 + centerSize * 0.20);
+  const hubRadius = clockRadius * 0.78;
+  const bristleLength = clockRadius * 0.50 * (0.60 + corollaWidth * 0.40);
+  const elevation = 0.70 + opening * 0.49;
+  const upturn = 0.05 + curl * 0.30;
+  const rings = Math.max(1, layerCount);
+  const seeds = Math.max(6, Math.round(petalCount * (hero ? 1 : 0.4) * settings.density));
+
   for (let s = 0; s < seeds; s++) {
     const ratio = (s + 0.5) / seeds;
-    const up = 1 - 2 * ratio;
-    const ring = Math.sqrt(1 - up * up);
+    // 以花茎为轴铺满球面，茎那一头留出缺口。
+    const up = 1 - 1.78 * ratio;
+    const ring = Math.sqrt(Math.max(0, 1 - up * up));
     const theta = s * GOLDEN;
-    const dir = new THREE.Vector3(ring * Math.cos(theta), ring * Math.sin(theta), up);
-    const meta = [clamp(0.04 + 0.21 * (1 - up) + rand() * 0.26, 0, 1), 0, 1, 0];
-    const bud = [dir.x * headRadius * 0.6, dir.y * headRadius * 0.6, dir.z * headRadius * 0.6];
+    const dir = new THREE.Vector3(ring * Math.cos(theta), up, ring * Math.sin(theta));
     const helper = Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
     const e1 = new THREE.Vector3().crossVectors(dir, helper).normalize();
     const e2 = new THREE.Vector3().crossVectors(dir, e1);
+    // 越靠上的种子越早长出、也越早被风吹走；同一颗种子的点共用这些数值，飞散时整颗一起走。
+    const delay = 0.02 + 0.09 * (1 - up) + rand() * 0.05;
+    const order = clamp(0.03 + 0.30 * (1 - up) + rand() * 0.45, 0, 0.95);
+    const flight = rand();
+    const bud = [dir.x * headRadius * 0.6, dir.y * headRadius * 0.6, dir.z * headRadius * 0.6];
+    const emit = (along, side1, side2, color, size, alpha, light = 1) => {
+      point(dir.x * along + e1.x * side1 + e2.x * side2, dir.y * along + e1.y * side1 + e2.y * side2,
+        dir.z * along + e1.z * side1 + e2.z * side2, color, size, alpha, 10, null, [order, delay, light, flight], bud);
+    };
 
-    const achene = count(3, 1);
-    for (let i = 0; i < achene; i++) {
-      const r = headRadius * (0.70 + rand() * 0.50);
-      point(dir.x * r, dir.y * r, dir.z * r, acheneBase.clone().multiplyScalar(0.80 + rand() * 0.40),
-        0.014 + rand() * 0.008, 0.70, 10, null, meta, bud);
+    // 瘦果：纺锤形，中段最粗，上段带倒刺。
+    const acheneStart = headRadius * 0.95;
+    const acheneLength = 0.15 * (0.85 + rand() * 0.30);
+    const acheneSamples = count(16, 5);
+    for (let i = 0; i < acheneSamples; i++) {
+      const t = (i + rand()) / acheneSamples;
+      const a = rand() * TAU;
+      const radius = 0.022 * Math.pow(Math.sin(Math.PI * t), 0.6);
+      emit(acheneStart + t * acheneLength, Math.cos(a) * radius, Math.sin(a) * radius,
+        acheneDark.clone().lerp(acheneLight, t).multiplyScalar(0.85 + rand() * 0.40), 0.014 + rand() * 0.007, 0.90, 1.5);
     }
-    const beak = count(8, 3);
-    for (let i = 0; i < beak; i++) {
-      const r = lerp(headRadius * 1.20, clockRadius * 0.72, rand());
-      point(dir.x * r, dir.y * r, dir.z * r, beakBase.clone().multiplyScalar(0.80 + rand() * 0.35),
-        0.008 + rand() * 0.005, 0.50 + rand() * 0.20, 10, null, meta, bud);
+    const barbs = count(6, 1);
+    for (let i = 0; i < barbs; i++) {
+      const t = 0.55 + rand() * 0.35;
+      const a = i / barbs * TAU + rand() * 0.6;
+      const radius = 0.022 * Math.pow(Math.sin(Math.PI * t), 0.6) + 0.014;
+      emit(acheneStart + t * acheneLength + 0.008, Math.cos(a) * radius, Math.sin(a) * radius,
+        acheneLight, 0.010 + rand() * 0.004, 0.80, 1.3);
     }
-    const bristles = count(14, 5);
+
+    // 喙：从瘦果顶端一路撑到冠毛的着生点，沿线均匀取点，拉近看是一条连续的细线。
+    const beakStart = acheneStart + acheneLength;
+    const beakSamples = count(20, 5);
+    for (let i = 0; i < beakSamples; i++) {
+      const t = (i + rand()) / beakSamples;
+      emit(beakStart + (hubRadius - beakStart) * t, (rand() - 0.5) * 0.006, (rand() - 0.5) * 0.006,
+        beakBase.clone().lerp(beakPale, t).multiplyScalar(0.85 + rand() * 0.30), 0.010 + rand() * 0.004, 0.60 + t * 0.30, 1.2);
+    }
+    const hubs = count(3, 1);
+    for (let i = 0; i < hubs; i++) {
+      emit(hubRadius + (rand() - 0.5) * 0.012, (rand() - 0.5) * 0.008, (rand() - 0.5) * 0.008,
+        hubBase, 0.018 + rand() * 0.006, 1.0, 1.3);
+    }
+
+    // 冠毛：一圈圈细丝从喙顶向外撑开成伞，末梢略向外翘，每根丝上带细刺。
+    const bristles = count(22, 8);
+    const segments = hero ? 12 : 3;
     for (let b = 0; b < bristles; b++) {
-      const a = b / bristles * TAU + rand() * 0.30;
-      const spread = 0.42 + rand() * 0.22;
-      const tip = dir.clone().addScaledVector(e1, Math.cos(a) * spread).addScaledVector(e2, Math.sin(a) * spread)
-        .normalize().multiplyScalar(clockRadius);
-      const base = dir.clone().multiplyScalar(clockRadius * 0.72);
-      for (const t of [0.55 + rand() * 0.10, 1.0]) {
-        point(lerp(base.x, tip.x, t), lerp(base.y, tip.y, t), lerp(base.z, tip.z, t),
-          pappusBase.clone().multiplyScalar(0.85 + rand() * 0.30), 0.013 + rand() * 0.005, t > 0.9 ? 1.0 : 0.80, 10, null, meta, bud);
+      const whorl = b % rings;
+      const whorlT = rings === 1 ? 0.5 : whorl / (rings - 1);
+      const a = (b + rand() * 0.5) / bristles * TAU;
+      // 内轮更短、更贴近喙；外轮更平展。
+      const tilt = elevation - whorlT * 0.42;
+      const length = bristleLength * (1 - whorlT * 0.28) * (0.90 + rand() * 0.20);
+      const ca = Math.cos(a);
+      const sa = Math.sin(a);
+      const lateral = Math.sin(tilt) * length;
+      const axial = Math.cos(tilt) * length;
+      for (let k = 0; k < segments; k++) {
+        const t = (k + 1 - rand() * 0.5) / segments;
+        emit(hubRadius + axial * t + upturn * length * t * t, ca * lateral * t, sa * lateral * t,
+          pappusBase.clone().multiplyScalar(0.85 + rand() * 0.30), 0.016 + rand() * 0.006, t > 0.9 ? 1.0 : 0.70, 1.15);
       }
+      if (hero) {
+        for (let k = 0; k < 2; k++) {
+          const t = 0.45 + k * 0.30 + rand() * 0.10;
+          const side = (k === 0 ? 1 : -1) * 0.030 * (0.6 + rand() * 0.8);
+          emit(hubRadius + axial * t + upturn * length * t * t, ca * lateral * t - sa * side, sa * lateral * t + ca * side,
+            pappusBase, 0.008 + rand() * 0.004, 0.55);
+        }
+      }
+    }
+  }
+
+  // 花托：一颗小球，种子都着生在它表面。
+  const receptacle = count(160, 50);
+  for (let i = 0; i < receptacle; i++) {
+    const ratio = (i + 0.5) / receptacle;
+    const up = 1 - 2 * ratio;
+    const ring = Math.sqrt(1 - up * up);
+    const theta = i * GOLDEN;
+    const r = headRadius * (0.80 + rand() * 0.18);
+    point(ring * Math.cos(theta) * r, up * r, ring * Math.sin(theta) * r,
+      receptacleBase.clone().multiplyScalar(0.80 + rand() * 0.35), 0.013 + rand() * 0.010, 0.28 + rand() * 0.26, 2);
+  }
+
+  // 总苞：一圈向下反折的绿色苞片。
+  const bractCount = count(14, 8);
+  for (let b = 0; b < bractCount; b++) {
+    const theta = (b + 0.5) / bractCount * TAU;
+    const samples = count(14, 4);
+    for (let i = 0; i < samples; i++) {
+      const u = rand();
+      const v = (rand() - 0.5) * 0.05 * (1 - u * 0.6);
+      const r = headRadius * (0.80 + 0.75 * u);
+      point(Math.cos(theta) * r - Math.sin(theta) * v, Math.sin(theta) * r + Math.cos(theta) * v, 0.02 - u * 0.26,
+        bractBase.clone().multiplyScalar(0.75 + rand() * 0.40), 0.013 + rand() * 0.012, 0.30 + rand() * 0.28, 2);
     }
   }
 
@@ -823,7 +861,6 @@ export function createDandelionGeometry(options = {}) {
   });
   return cloud.finish();
 }
-
 // —— 兰花（蝴蝶兰）：数朵花沿花序左右互生，每朵五片花被片加一枚三裂唇瓣与合蕊柱 ——
 // 「花瓣」滑杆 = 花朵数量；「层数」= 花朵沿花序的分布范围（越大越往下铺开）。
 export function createOrchidGeometry(options = {}) {

@@ -78,30 +78,34 @@ const particleVertex = /* glsl */ `
       p.xy *= 1.0 + sin(sepalBloom * 3.1415926) * 0.16;
       p.z += sin(sepalBloom * 3.1415926) * 0.10 * u;
       sizeBloom = sepalBloom;
-    } else if (aPart > 7.5) {
-      // 叶序螺旋：沿半径向外扩散的呼吸波，12 秒整周期，首尾无缝。
+    } else if (aPart > 7.5 && aPart < 8.5) {
+      // 叶序螺旋（part 8）：沿半径向外扩散的呼吸波，12 秒整周期，首尾无缝。
       float wave = sin(uPhase - aMeta.x * 0.85 + aSeed * 0.6);
       partAlpha = 0.72 + 0.28 * wave;
       sizeBloom = 0.80 + 0.20 * wave;
+    } else if (aPart > 10.5 && aPart < 11.5) {
+      // 叶脉（part 11）：aMeta = (沿脉位置, 脉的层级, 亮度倍率, 叶片相位)。
+      // 养分流：亮斑从叶基沿脉推向叶尖，12 秒整周期，首尾无缝。
+      float flow = sin(uPhase - aMeta.x * 4.2 + aMeta.w * 6.2831853);
+      partAlpha = 0.72 + 0.28 * flow;
+      sizeBloom = 0.88 + 0.12 * flow;
+      petalLight = aMeta.z > 0.0 ? aMeta.z : 1.0;
     } else if (aPart > 9.5) {
-      // 蒲公英：aMeta.y = 1 是舌状花（先开后谢），否则是种子（长成绒球后随风散去）。
-      if (aMeta.y > 0.5) {
-        float open = smoothstep(aMeta.x, min(1.0, aMeta.x + 0.55), bloom);
-        p = mix(aBud, position, open);
-        p.xy *= 1.0 + sin(open * 3.1415926) * 0.10;
-        partAlpha = mix(0.14, 1.0, open) * (1.0 - smoothstep(4.25, 5.45, uPhase));
-        sizeBloom = open;
-      } else {
-        float grow = smoothstep(0.30, 0.64, bloom);
-        // 每颗种子的起飞时间不同：aMeta.x 越大越晚走。
-        float release = smoothstep(3.95, 5.80, uPhase - aMeta.x * 0.42);
-        float lift = release * release;
-        vec3 dir = normalize(position);
-        p = mix(aBud, position, grow) + dir * lift * (1.3 + aSeed * 1.9)
-          + vec3(sin(aSeed * 40.0) * 0.45, 0.95, cos(aSeed * 31.0) * 0.35) * lift;
-        partAlpha = grow * (1.0 - smoothstep(0.62, 1.0, release)) * 0.92;
-        sizeBloom = grow;
-      }
+      // 蒲公英绒球：aMeta = (起飞顺序, 生长延迟, 亮度倍率, 每颗种子各自的随机数)。
+      // 同一颗种子的所有点共用这组数值，所以长出来是一整颗、飞散时也整颗一起走。
+      float grow = smoothstep(aMeta.y, aMeta.y + 0.50, bloom);
+      // 越靠上的种子越早被风吹走：aMeta.x 越大越晚走。
+      float release = smoothstep(3.75, 5.10, uPhase - aMeta.x * 0.55);
+      float lift = release * release;
+      vec3 dir = normalize(position);
+      // 先沿径向松开，再被风带着向右上飘走；每颗种子的飘移量不同。
+      p = mix(aBud, position, grow) + dir * lift * (0.6 + aMeta.w * 1.0)
+        + vec3(sin(aMeta.w * 40.0) * 0.45, 0.45, cos(aMeta.w * 31.0) * 0.35) * lift
+        + vec3(1.5, 0.5, 0.2) * lift * (0.4 + aMeta.w);
+      partAlpha = grow * (1.0 - smoothstep(0.62, 1.0, release));
+      petalLight = aMeta.z > 0.0 ? aMeta.z : 1.0;
+      // 飞散的种子离群后点会显得稀，略微放大让每一颗都读得出来。
+      sizeBloom = grow * (1.0 + 0.9 * release);
     } else if (aPart > 8.5) {
       // 通用花部：形状完全由几何体决定，从花苞位置按各自的延迟展开。
       // aMeta = (展开延迟, 花苞期可见度, 亮度倍率, 保留)
@@ -177,60 +181,6 @@ export function createParticleMaterial(shared, { opacity = 1, drift = 0.018, blo
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    blending: THREE.AdditiveBlending,
-  });
-}
-
-// —— 金色飘带：全部曲线由顶点着色器计算，避免逐帧更新几何体 ——
-const ribbonVertex = /* glsl */ `
-  attribute float aT;
-  attribute float aSide;
-  attribute float aBand;
-  attribute float aSeed;
-  uniform float uPhase;
-  varying float vAlpha;
-  varying float vSeed;
-
-  void main() {
-    float bandPhase = aBand * 2.0943951;
-    float angle = aT * 6.2831853 + bandPhase;
-    vec3 p;
-    p.x = (aT - 0.5) * 14.5;
-    p.y = sin(angle) * 1.18 + (aT - 0.5) * 1.5 + (aBand - 1.0) * 1.15;
-    p.z = cos(angle * 0.72 + bandPhase) * 1.2 - 3.0 - aBand * 1.6;
-
-    float twist = aT * 5.2 + bandPhase + sin(uPhase) * 0.22;
-    float width = 1.05 * (0.4 + 0.6 * sin(aT * 3.1415926));
-    p.y += aSide * width * cos(twist);
-    p.z += aSide * width * sin(twist);
-    p.y += sin(uPhase * 2.0 + aT * 6.2831853 + bandPhase) * 0.09;
-
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-    float ends = pow(max(0.0, sin(aT * 3.1415926)), 0.45);
-    vAlpha = ends * (0.22 + 0.36 * aSeed);
-    vSeed = aSeed;
-  }
-`;
-
-const ribbonFragment = /* glsl */ `
-  precision mediump float;
-  uniform float uOpacity;
-  varying float vAlpha;
-  varying float vSeed;
-
-  void main() {
-    vec3 gold = mix(vec3(0.34, 0.25, 0.10), vec3(0.78, 0.67, 0.35), vSeed);
-    gl_FragColor = vec4(gold, vAlpha * uOpacity);
-  }
-`;
-
-export function createRibbonMaterial(shared) {
-  return new THREE.ShaderMaterial({
-    uniforms: { uPhase: shared.phase, uOpacity: { value: 0.46 } },
-    vertexShader: ribbonVertex,
-    fragmentShader: ribbonFragment,
-    transparent: true,
-    depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
 }

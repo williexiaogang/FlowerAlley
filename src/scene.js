@@ -1,17 +1,19 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
-import { createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry, FLOWER_PRESETS, createAtmosphereGeometry, createRibbonGeometry, createPhyllotaxisGeometry, mulberry32 } from './generators.js';
+import { createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry, FLOWER_PRESETS, createAtmosphereGeometry, createVeinGeometry, createPhyllotaxisGeometry, mulberry32 } from './generators.js';
 import {
   createSunflowerGeometry, createCherryGeometry, createTulipGeometry, createHydrangeaGeometry,
   createLotusGeometry, createLilyGeometry, createDandelionGeometry, createOrchidGeometry,
   createSpiderLilyGeometry, PETAL_RANGES, UNUSED_PARAMS,
 } from './generators-extra.js';
-import { createParticleMaterial, createRibbonMaterial } from './materials.js';
+import { createParticleMaterial } from './materials.js';
 
 // —— 总体预算：单场景、单时钟，移动端自动降低粒子数量，无模型与贴图下载 ——
 const DURATION = 12;
 const TAU = Math.PI * 2;
+// 叶脉的基准亮度：开花推进时退到主体之后，背景不与主花抢视线。
+const VEIN_OPACITY = 1.6;
 const params = new URLSearchParams(location.search);
 const captureMode = params.get('capture') === '1';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -47,7 +49,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.domElement.setAttribute('role', 'img');
-renderer.domElement.setAttribute('aria-label', '由光点组成的山茶花、金色飘带与绿色粒子花境');
+renderer.domElement.setAttribute('aria-label', '由光点组成的山茶花、叶脉与绿色粒子花境');
 mount.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -96,7 +98,7 @@ const flowerDefinitions = {
   hydrangea: { label: '绣球', latin: 'Hydrangea macrophylla', download: null, generator: createHydrangeaGeometry, tilt: 0.12, yaw: 0, scale: 1.10 },
   lotus: { label: '荷花', latin: 'Nelumbo nucifera', download: null, generator: createLotusGeometry, tilt: 0.55, budTilt: 0.10, yaw: 0.05, scale: 1 },
   lily: { label: '百合', latin: 'Lilium auratum', download: null, generator: createLilyGeometry, tilt: 0.22, yaw: 0, scale: 1 },
-  dandelion: { label: '蒲公英', latin: 'Taraxacum officinale', download: null, generator: createDandelionGeometry, tilt: 0.30, yaw: 0, scale: 1.05 },
+  dandelion: { label: '蒲公英', latin: 'Taraxacum officinale', download: null, generator: createDandelionGeometry, tilt: 0.30, yaw: 0, scale: 1.15 },
   orchid: { label: '兰花', latin: 'Phalaenopsis aphrodite', download: null, generator: createOrchidGeometry, tilt: 0.12, yaw: 0, scale: 1.05 },
   spiderlily: { label: '彼岸花', latin: 'Lycoris radiata', download: null, generator: createSpiderLilyGeometry, tilt: 0.18, yaw: 0, scale: 1 },
 };
@@ -150,13 +152,11 @@ const atmosphere = new THREE.Points(createAtmosphereGeometry(), atmosphereMateri
 atmosphere.renderOrder = 1;
 scene.add(atmosphere);
 
-const ribbonMaterial = createRibbonMaterial(shared);
-const ribbons = new THREE.LineSegments(createRibbonGeometry(), ribbonMaterial);
-ribbons.rotation.z = 0.22;
-ribbons.position.y = 0.25;
-ribbons.frustumCulled = false;
-ribbons.renderOrder = 2;
-scene.add(ribbons);
+// 中景的叶脉：几片大叶子的主脉、侧脉与细脉，用光点沿脉铺成，替掉了原来的金色飘带。
+const veinMaterial = createParticleMaterial(shared, { opacity: VEIN_OPACITY, drift: 0.008 });
+const veins = new THREE.Points(createVeinGeometry(), veinMaterial);
+veins.renderOrder = 2;
+scene.add(veins);
 
 // 远景的叶序螺旋：与花瓣同源的黄金角点阵，花朵落在它中心的空眼里。
 const phyllotaxisMaterial = createParticleMaterial(shared, { opacity: 1, drift: 0.02 });
@@ -198,6 +198,9 @@ function applyQuality(next, automatic = false) {
   const phyllotaxisCount = Math.floor(phyllotaxis.geometry.userData.fullCount * settings.ratio);
   phyllotaxis.geometry.setDrawRange(0, phyllotaxisCount);
   particleTotal += phyllotaxisCount;
+  const veinCount = Math.floor(veins.geometry.userData.fullCount * settings.ratio);
+  veins.geometry.setDrawRange(0, veinCount);
+  particleTotal += veinCount;
   if (!captureMode) renderer.setPixelRatio(Math.min(devicePixelRatio, settings.dpr));
   renderer.setSize(innerWidth, innerHeight);
   updatePointScale();
@@ -219,7 +222,7 @@ function resize() {
   if (paused) draw();
 }
 
-// —— 纯时间函数：镜头、花朵、飘带共用相位，12 秒首尾无缝 ——
+// —— 纯时间函数：镜头、花朵、叶脉共用相位，12 秒首尾无缝 ——
 const pointer = new THREE.Vector2();
 const pointerTarget = new THREE.Vector2();
 const lookTarget = new THREE.Vector3();
@@ -288,7 +291,7 @@ function sample(t) {
     f.material.uniforms.uBloom.value = 0.30 + bloom * 0.70;
   }
   heroMaterial.uniforms.uOpacity.value = 1.12 * life.visibility;
-  ribbonMaterial.uniforms.uOpacity.value = 0.46 * (1 - eased * 0.58);
+  veinMaterial.uniforms.uOpacity.value = VEIN_OPACITY * (1 - eased * 0.30);
   atmosphereMaterial.uniforms.uOpacity.value = 0.74 - eased * 0.16;
   phyllotaxisBase = 2.6 * (1 - eased * 0.30);
 }
@@ -306,7 +309,7 @@ function updateFlowerUI() {
     downloadButton.setAttribute('download', definition.download);
     downloadButton.setAttribute('aria-label', `下载已渲染的${definition.label}花 MP4 成片`);
   }
-  renderer.domElement.setAttribute('aria-label', `由光点组成的${definition.label}花、黄金角叶序螺旋与金色飘带`);
+  renderer.domElement.setAttribute('aria-label', `由光点组成的${definition.label}花、黄金角叶序螺旋与叶脉`);
   syncParameterForm();
 }
 

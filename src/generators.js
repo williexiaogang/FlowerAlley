@@ -985,31 +985,160 @@ export function createAtmosphereGeometry(count = 5200, seed = 913) {
   return geometry;
 }
 
-// —— 三条带状曲线，每条由多根等距金丝组成 ——
-export function createRibbonGeometry({ bands = 2, lines = 22, segments = 144 } = {}) {
-  const positions = [], tValues = [], sides = [], bandValues = [], seeds = [];
-  const rand = mulberry32(4172);
-  for (let band = 0; band < bands; band++) {
-    for (let line = 0; line < lines; line++) {
-      const side = (line / (lines - 1)) * 2 - 1;
-      const lineSeed = rand();
-      for (let segment = 0; segment < segments; segment++) {
-        for (const step of [segment / segments, (segment + 1) / segments]) {
-          positions.push(0, 0, 0);
-          tValues.push(step);
-          sides.push(side);
-          bandValues.push(band);
-          seeds.push(lineSeed);
+// —— 叶脉网：几片大叶子的主脉、侧脉与细脉，用光点沿脉铺成，不画叶缘 ——
+// 越靠叶缘越淡，读起来是半抽象的叶；aMeta = (沿脉位置, 脉的层级, 亮度倍率, 叶片相位)，
+// 着色器用沿脉位置做一道从叶基流向叶尖的亮斑。
+const VEIN_LEAVES = [
+  { base: [-2.2, -4.9, -4.4], angle: 2.23, length: 8.8, width: 2.5, roll: 0.22, bow: 0.05, bend: 0.50, pairs: 11 },
+  { base: [2.4, -5.0, -5.0], angle: 0.94, length: 8.6, width: 2.4, roll: -0.20, bow: -0.05, bend: 0.45, pairs: 11 },
+  { base: [-2.8, 3.9, -6.4], angle: 2.95, length: 6.4, width: 1.8, roll: 0.30, bow: 0.04, bend: -0.30, pairs: 9 },
+  { base: [3.0, 3.6, -6.0], angle: 0.35, length: 6.0, width: 1.7, roll: -0.28, bow: -0.04, bend: -0.30, pairs: 9 },
+  { base: [-0.6, -5.4, -3.6], angle: 2.50, length: 4.6, width: 1.4, roll: 0.35, bow: 0.06, bend: 0.35, pairs: 7 },
+  { base: [1.0, -5.6, -3.9], angle: 0.55, length: 4.8, width: 1.45, roll: -0.32, bow: -0.05, bend: 0.30, pairs: 7 },
+];
+
+export function createVeinGeometry({ leaves = VEIN_LEAVES, seed = 5207 } = {}) {
+  const rand = mulberry32(seed);
+  const data = { position: [], bud: [], color: [], size: [], seed: [], alpha: [], part: [], petal: [], meta: [] };
+  const palette = [
+    new THREE.Color(0x9ad2b2), // 主脉与叶柄
+    new THREE.Color(0x62a189), // 侧脉
+    new THREE.Color(0x3d7a66), // 细脉
+    new THREE.Color(0x245c4b), // 叶肉雾点
+  ];
+
+  function emit(x, y, z, level, size, alpha, flow, light, phase) {
+    const color = palette[level];
+    data.position.push(x, y, z);
+    data.bud.push(x, y, z);
+    data.color.push(color.r, color.g, color.b);
+    data.size.push(size);
+    data.seed.push(rand());
+    data.alpha.push(alpha);
+    data.part.push(11);
+    data.petal.push(0, 0, 0, 0);
+    data.meta.push(flow, level, light, phase);
+  }
+
+  for (const leaf of leaves) {
+    const { base, angle, length, width, pairs } = leaf;
+    const roll = leaf.roll ?? 0;
+    const bow = leaf.bow ?? 0;
+    const bend = leaf.bend ?? 0;
+    const fold = leaf.fold ?? 0.16;
+    const dirX = Math.cos(angle), dirY = Math.sin(angle);
+    const latX = -dirY, latY = dirX;
+    const cosRoll = Math.cos(roll), sinRoll = Math.sin(roll);
+    const phase = rand();
+    const halfWidth = (s) => {
+      const t = THREE.MathUtils.clamp(s, 0, 1);
+      return width * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.75);
+    };
+    // 叶面坐标（a 沿主脉、b 横向、lift 离面）→ 世界坐标；叶面沿主脉对折、沿长度微弯。
+    function place(a, b, lift = 0) {
+      const s = a / length;
+      const lateral = b + bow * length * 2 * s * (1 - s);
+      const out = lift + fold * Math.abs(b) * (0.4 + 0.6 * THREE.MathUtils.clamp(s, 0, 1)) + bend * s * s;
+      return [
+        base[0] + dirX * a + latX * (cosRoll * lateral - sinRoll * out),
+        base[1] + dirY * a + latY * (cosRoll * lateral - sinRoll * out),
+        base[2] + sinRoll * lateral + cosRoll * out,
+      ];
+    }
+    // 越靠叶缘越淡：叶缘只靠脉的末端暗示，不画轮廓线。
+    function edgeFade(a, b) {
+      const reach = halfWidth(a / length);
+      if (reach < 0.05) return 1;
+      return 1 - 0.55 * THREE.MathUtils.smoothstep(Math.abs(b) / reach, 0.55, 1.0);
+    }
+    const flowAt = (a, b) => THREE.MathUtils.clamp((a + 0.35 * Math.abs(b)) / (length * 1.05), 0, 1.3);
+    // 沿一条参数曲线铺点：点径与亮度从起点线性过渡到终点，位置带一点横向抖动。
+    function trace(path, pathLength, level, density, sizeFrom, sizeTo, alphaFrom, alphaTo, light, jitter) {
+      const samples = Math.max(2, Math.round(pathLength * density));
+      for (let i = 0; i < samples; i++) {
+        const t = (i + rand()) / samples;
+        const [a, b] = path(t);
+        const p = place(a, b + (rand() - 0.5) * jitter * 2);
+        const size = (sizeFrom + (sizeTo - sizeFrom) * t) * (0.85 + rand() * 0.3);
+        const alpha = (alphaFrom + (alphaTo - alphaFrom) * t) * (0.8 + rand() * 0.4) * edgeFade(a, b);
+        emit(p[0], p[1], p[2], level, size, alpha, flowAt(a, b), light, phase + rand() * 0.05);
+      }
+    }
+
+    // 叶柄：从叶片基部向后伸出一小段，让叶子有落点。
+    const petiole = length * 0.14;
+    trace((t) => [-petiole * (1 - t), -bow * length * 0.5 * (1 - t) * (1 - t)], petiole, 0, 30, 0.100, 0.092, 0.80, 0.78, 1.0, 0.016);
+    // 主脉
+    trace((t) => [t * length, 0], length, 0, 30, 0.100, 0.058, 0.80, 0.46, 1.0, 0.016);
+
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < pairs; i++) {
+        const s = 0.07 + 0.80 * ((i + rand() * 0.5) / pairs);
+        const a0 = s * length;
+        const reach = halfWidth(s);
+        const a1 = Math.min(length * 0.985, a0 + length * (0.13 + 0.15 * rand()));
+        const ctrl = [a0 + length * 0.05, side * reach * 0.72];
+        const end = [a1, side * reach * 0.94];
+        // 弓形侧脉：先斜着离开主脉，再向叶尖收拢，末段贴近叶缘。
+        const bezier = (t) => {
+          const u = 1 - t;
+          return [u * u * a0 + 2 * u * t * ctrl[0] + t * t * end[0], 2 * u * t * ctrl[1] + t * t * end[1]];
+        };
+        const veinLength = Math.hypot(end[0] - a0, end[1]) * 1.08;
+        trace(bezier, veinLength, 1, 34, 0.072, 0.036, 0.75, 0.28, 0.9, 0.012);
+
+        // 细脉：从侧脉向两侧分出短枝，越靠近叶缘越短；末端伸到叶缘外的直接不要。
+        const twigs = Math.max(2, Math.round(veinLength * 3.2));
+        for (let k = 0; k < twigs; k++) {
+          const t = 0.12 + 0.80 * ((k + rand()) / twigs);
+          const [qa, qb] = bezier(t);
+          const [na, nb] = bezier(Math.min(1, t + 0.02));
+          const tangent = Math.atan2(nb - qb, na - qa);
+          const turn = (rand() < 0.5 ? -1 : 1) * (0.9 + rand() * 0.6);
+          const twigLength = (0.10 + 0.20 * rand()) * (1 - 0.45 * t) * (width / 2.2);
+          const twig = (u) => [
+            qa + Math.cos(tangent + turn) * twigLength * u + Math.cos(tangent) * twigLength * 0.25 * u * u,
+            qb + Math.sin(tangent + turn) * twigLength * u + Math.sin(tangent) * twigLength * 0.25 * u * u,
+          ];
+          const [ea, eb] = twig(1);
+          if (ea > length * 0.99 || Math.abs(eb) > halfWidth(ea / length) * 0.98) continue;
+          trace(twig, twigLength, 2, 30, 0.042, 0.024, 0.50, 0.18, 0.8, 0.010);
+        }
+
+        // 侧脉之间从主脉分出的短脉，避免主脉两侧排成一把等距的梳子。
+        if (i < pairs - 1) {
+          const a = a0 + length * (0.40 / pairs);
+          const shortReach = halfWidth(a / length) * (0.22 + 0.14 * rand());
+          const shortLength = shortReach * 1.1;
+          trace((t) => [a + shortLength * 0.55 * t, side * shortReach * t], shortLength, 2, 30, 0.042, 0.024, 0.46, 0.20, 0.8, 0.010);
         }
       }
     }
+
+    // 叶肉雾点：极淡的一层，让叶脉有底可依，但不至于连成一片实心叶。
+    const haze = Math.round(length * width * 20);
+    for (let i = 0; i < haze; i++) {
+      const s = 0.03 + 0.95 * rand();
+      const a = s * length;
+      const b = (rand() * 2 - 1) * halfWidth(s) * 0.97;
+      const p = place(a, b);
+      emit(p[0], p[1], p[2], 3, 0.035 + rand() * 0.05, (0.14 + rand() * 0.12) * edgeFade(a, b), flowAt(a, b), 0.7, phase);
+    }
   }
+
+  const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('aT', new THREE.Float32BufferAttribute(tValues, 1));
-  geometry.setAttribute('aSide', new THREE.Float32BufferAttribute(sides, 1));
-  geometry.setAttribute('aBand', new THREE.Float32BufferAttribute(bandValues, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(seeds, 1));
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.computeBoundingSphere();
+  geometry.userData.fullCount = shuffled.size.length;
   return geometry;
 }
 

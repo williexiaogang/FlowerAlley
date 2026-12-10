@@ -13,6 +13,7 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
 ## 场景构成
 
 - 远景是叶序螺旋：与花瓣同源的黄金角点阵（`createPhyllotaxisGeometry`），花朵落在螺旋中心的空眼里。
+- 中景是叶脉网：六片大叶子的主脉、弓形侧脉与细脉（`createVeinGeometry`），用光点沿脉铺成、不画叶缘，开花推进时退到主体之后。
 - 界面按标本图版设计：细线图框、拉丁学名、12 格花期刻度，帧率不再显示在画面上（见 `window.__METRICS__`）。
 
 ## 花种
@@ -31,9 +32,11 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
 | 绣球 | Hydrangea macrophylla | 小花花瓣 3–6 | 花序饱满程度（小花数与花球大小） |
 | 荷花 | Nelumbo nucifera | 花瓣 5–12 | 花瓣轮数 |
 | 百合 | Lilium auratum | 花被片 3–8 | 固定内外两轮 |
-| 蒲公英 | Taraxacum officinale | 舌状花 12–40 | 舌状花环数 |
+| 蒲公英 | Taraxacum officinale | 种子数量 16–72 | 每颗种子冠毛的轮数 |
 | 兰花 | Phalaenopsis aphrodite | 花朵数量 1–5 | 花朵沿花序的分布范围 |
 | 彼岸花 | Lycoris radiata | 小花数量 3–9 | 小花轮数 |
+
+蒲公英只画绒球：每颗种子从花托长出瘦果、喙与冠毛，铺成一颗球，再随风散去；「花冠颜色」是冠毛的颜色。
 
 ## 工具
 
