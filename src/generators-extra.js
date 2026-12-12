@@ -66,7 +66,7 @@ export const EXTRA_PRESETS = {
     stemHeight: 3.0, leafCount: 4, leafWidth: 0.5, density: 1, seed: 71,
   },
   dandelion: {
-    color: '#f2f5fb', petalCount: 32, corollaLength: 1.15, corollaWidth: 1,
+    color: '#f2f5fb', petalCount: 48, corollaLength: 1.15, corollaWidth: 1,
     opening: 0.90, curl: 0.10, layerCount: 2, tubeRatio: 0, centerSize: 1,
     stemHeight: 2.6, leafCount: 2, leafWidth: 1, density: 1, seed: 71,
   },
@@ -111,15 +111,15 @@ function createCloud(type, options) {
   function finish() {
     const shuffled = shufflePoints(data, rand);
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-    geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-    geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-    geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-    geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-    geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-    geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-    geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-    geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+    geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+    geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+    geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+    geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+    geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+    geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+    geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+    geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+    geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
     geometry.computeBoundingSphere();
     geometry.userData.fullCount = shuffled.size.length;
     geometry.userData.flowerParams = { ...settings };
@@ -202,7 +202,7 @@ function addPetal(cloud, {
 function addStem(cloud, {
   leafBase, top = -0.14, bend = 0.14, offsetZ = -0.10,
   leafStyle = 'broad', leafRoot = 'along', leafLength = 0.72, leafLift = 0.34, leafHalf = 0.14,
-  stemCount = [850, 260], leafCount = [350, 90], stem = true, leaves = true, leafTotal = null,
+  stemAlpha = 0.22, stemCount = [850, 260], leafCount = [350, 90], stem = true, leaves = true, leafTotal = null,
   leafBaseStart = 0.82, leafBaseSpread = 0.14,
 }) {
   const { settings, rand, count, point } = cloud;
@@ -212,7 +212,7 @@ function addStem(cloud, {
     const y = top - progress * settings.stemHeight;
     const x = Math.sin(progress * 2.2) * bend + (rand() - 0.5) * 0.034;
     const z = offsetZ + (rand() - 0.5) * 0.038;
-    point(x, y, z, leafBase.clone().multiplyScalar(0.80 + rand() * 0.40), 0.012 + rand() * 0.016, 0.22 + rand() * 0.34, 2);
+    point(x, y, z, leafBase.clone().multiplyScalar(0.80 + rand() * 0.40), 0.012 + rand() * 0.016, stemAlpha + rand() * 0.34, 2);
   }
   const samples = leaves ? count(...leafCount) : 0;
   const total = leaves ? (leafTotal ?? settings.leafCount) : 0;
@@ -734,12 +734,12 @@ export function createDandelionGeometry(options = {}) {
   const beakPale = new THREE.Color(0xf1e9cf);
   const receptacleBase = new THREE.Color(0x8f9a70);
   const bractBase = new THREE.Color(0x4d7345);
-  const leafBase = new THREE.Color(0x4f7d58);
+  const leafBase = new THREE.Color(0x9ad677);
   const headRadius = 0.17 * centerSize;
   const clockRadius = corollaLength * 0.80 * (0.80 + centerSize * 0.20);
   const hubRadius = clockRadius * 0.78;
-  const bristleLength = clockRadius * 0.50 * (0.60 + corollaWidth * 0.40);
-  const elevation = 0.70 + opening * 0.49;
+  const bristleLength = clockRadius * 0.33 * (0.60 + corollaWidth * 0.40);
+  const elevation = 0.92 + opening * 0.49;
   const upturn = 0.05 + curl * 0.30;
   const rings = Math.max(1, layerCount);
   const seeds = Math.max(6, Math.round(petalCount * (hero ? 1 : 0.4) * settings.density));
@@ -757,11 +757,13 @@ export function createDandelionGeometry(options = {}) {
     // 越靠上的种子越早长出、也越早被风吹走；同一颗种子的点共用这些数值，飞散时整颗一起走。
     const delay = 0.02 + 0.09 * (1 - up) + rand() * 0.05;
     const order = clamp(0.03 + 0.30 * (1 - up) + rand() * 0.45, 0, 0.95);
+    // 先放飞右上方两颗，负值标记它们各自的提前量。
+    const launch = s === 5 ? -1 : s === 13 ? -0.72 : order;
     const flight = rand();
     const bud = [dir.x * headRadius * 0.6, dir.y * headRadius * 0.6, dir.z * headRadius * 0.6];
     const emit = (along, side1, side2, color, size, alpha, light = 1) => {
       point(dir.x * along + e1.x * side1 + e2.x * side2, dir.y * along + e1.y * side1 + e2.y * side2,
-        dir.z * along + e1.z * side1 + e2.z * side2, color, size, alpha, 10, null, [order, delay, light, flight], bud);
+        dir.z * along + e1.z * side1 + e2.z * side2, color, size, alpha, 10, null, [launch, delay, light, flight], bud);
     };
 
     // 瘦果：纺锤形，中段最粗，上段带倒刺。
@@ -799,7 +801,7 @@ export function createDandelionGeometry(options = {}) {
     }
 
     // 冠毛：一圈圈细丝从喙顶向外撑开成伞，末梢略向外翘，每根丝上带细刺。
-    const bristles = count(22, 8);
+    const bristles = count(13, 8);
     const segments = hero ? 12 : 3;
     for (let b = 0; b < bristles; b++) {
       const whorl = b % rings;
@@ -849,7 +851,7 @@ export function createDandelionGeometry(options = {}) {
       const u = rand();
       const v = (rand() - 0.5) * 0.05 * (1 - u * 0.6);
       const r = headRadius * (0.80 + 0.75 * u);
-      point(Math.cos(theta) * r - Math.sin(theta) * v, Math.sin(theta) * r + Math.cos(theta) * v, 0.02 - u * 0.26,
+      point(Math.cos(theta) * r - Math.sin(theta) * v, 0.02 - u * 0.26, Math.sin(theta) * r + Math.cos(theta) * v,
         bractBase.clone().multiplyScalar(0.75 + rand() * 0.40), 0.013 + rand() * 0.012, 0.30 + rand() * 0.28, 2);
     }
   }
@@ -857,7 +859,7 @@ export function createDandelionGeometry(options = {}) {
   addStem(cloud, {
     leafBase, top: -0.10, bend: 0.10, offsetZ: -0.06, leafStyle: 'rosette', leafRoot: 'base',
     leafBaseStart: 0.97, leafBaseSpread: 0.02, leafLength: 1.0, leafHalf: 0.15,
-    stemCount: [600, 180], leafCount: [320, 90],
+    stemAlpha: 0.62, stemCount: [1000, 180], leafCount: [320, 90],
   });
   return cloud.finish();
 }

@@ -12,17 +12,21 @@ export function mulberry32(seed) {
 }
 
 export function shufflePoints(data, rand) {
-  const order = Array.from({ length: data.position.length / 3 }, (_, i) => i);
+  const order = Uint32Array.from({ length: data.position.length / 3 }, (_, i) => i);
   for (let i = order.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  const result = { position: [], bud: [], color: [], size: [], seed: [], alpha: [], part: [], petal: [], meta: [] };
-  for (const i of order) {
-    for (const key of Object.keys(result)) {
-      const stride = key === 'position' || key === 'color' || key === 'bud' ? 3 : (key === 'petal' || key === 'meta' ? 4 : 1);
-      for (let k = 0; k < stride; k++) result[key].push(data[key][i * stride + k]);
+  const result = {};
+  for (const [key, source] of Object.entries(data)) {
+    const stride = source.length / order.length;
+    const target = new Float32Array(source.length);
+    let offset = 0;
+    for (let i = 0; i < order.length; i++) {
+      const start = order[i] * stride;
+      for (let k = 0; k < stride; k++) target[offset++] = source[start + k];
     }
+    result[key] = target;
   }
   return result;
 }
@@ -239,15 +243,15 @@ export function createFlowerGeometry(options = {}) {
 
   const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
   geometry.computeBoundingSphere();
   geometry.userData.fullCount = shuffled.size.length;
   geometry.userData.flowerParams = { ...settings };
@@ -435,15 +439,15 @@ export function createDaffodilGeometry(options = {}) {
 
   const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
   geometry.computeBoundingSphere();
   geometry.userData.fullCount = shuffled.size.length;
   geometry.userData.flowerParams = { ...settings };
@@ -718,15 +722,15 @@ export function createBellflowerGeometry(options = {}) {
 
   const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
   geometry.computeBoundingSphere();
   geometry.userData.fullCount = shuffled.size.length;
   geometry.userData.flowerParams = { ...settings };
@@ -939,15 +943,15 @@ export function createCypressVineGeometry(options = {}) {
 
   const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
   geometry.computeBoundingSphere();
   geometry.userData.fullCount = shuffled.size.length;
   geometry.userData.flowerParams = { ...settings };
@@ -1128,15 +1132,15 @@ export function createVeinGeometry({ leaves = VEIN_LEAVES, seed = 5207 } = {}) {
 
   const shuffled = shufflePoints(data, rand);
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(shuffled.position, 3));
-  geometry.setAttribute('aBud', new THREE.Float32BufferAttribute(shuffled.bud, 3));
-  geometry.setAttribute('aColor', new THREE.Float32BufferAttribute(shuffled.color, 3));
-  geometry.setAttribute('aSize', new THREE.Float32BufferAttribute(shuffled.size, 1));
-  geometry.setAttribute('aSeed', new THREE.Float32BufferAttribute(shuffled.seed, 1));
-  geometry.setAttribute('aAlpha', new THREE.Float32BufferAttribute(shuffled.alpha, 1));
-  geometry.setAttribute('aPart', new THREE.Float32BufferAttribute(shuffled.part, 1));
-  geometry.setAttribute('aPetal', new THREE.Float32BufferAttribute(shuffled.petal, 4));
-  geometry.setAttribute('aMeta', new THREE.Float32BufferAttribute(shuffled.meta, 4));
+  geometry.setAttribute('position', new THREE.BufferAttribute(shuffled.position, 3));
+  geometry.setAttribute('aBud', new THREE.BufferAttribute(shuffled.bud, 3));
+  geometry.setAttribute('aColor', new THREE.BufferAttribute(shuffled.color, 3));
+  geometry.setAttribute('aSize', new THREE.BufferAttribute(shuffled.size, 1));
+  geometry.setAttribute('aSeed', new THREE.BufferAttribute(shuffled.seed, 1));
+  geometry.setAttribute('aAlpha', new THREE.BufferAttribute(shuffled.alpha, 1));
+  geometry.setAttribute('aPart', new THREE.BufferAttribute(shuffled.part, 1));
+  geometry.setAttribute('aPetal', new THREE.BufferAttribute(shuffled.petal, 4));
+  geometry.setAttribute('aMeta', new THREE.BufferAttribute(shuffled.meta, 4));
   geometry.computeBoundingSphere();
   geometry.userData.fullCount = shuffled.size.length;
   return geometry;

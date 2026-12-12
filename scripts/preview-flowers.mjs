@@ -12,27 +12,8 @@ import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
-import {
-  createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry,
-  FLOWER_PRESETS,
-} from '../src/generators.js';
-import * as extra from '../src/generators-extra.js';
-
-const GENERATORS = {
-  camellia: createFlowerGeometry,
-  narcissus: createDaffodilGeometry,
-  bellflower: createBellflowerGeometry,
-  cypress: createCypressVineGeometry,
-  sunflower: extra.createSunflowerGeometry,
-  cherry: extra.createCherryGeometry,
-  tulip: extra.createTulipGeometry,
-  hydrangea: extra.createHydrangeaGeometry,
-  lotus: extra.createLotusGeometry,
-  lily: extra.createLilyGeometry,
-  dandelion: extra.createDandelionGeometry,
-  orchid: extra.createOrchidGeometry,
-  spiderlily: extra.createSpiderLilyGeometry,
-};
+import { FLOWER_PRESETS } from '../src/generators.js';
+import { GENERATORS } from './flower-generators.mjs';
 
 const args = process.argv.slice(2);
 const field = args.includes('--field');

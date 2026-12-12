@@ -1,36 +1,20 @@
-/**
- * bench-generators.mjs — 量一下首屏要生成多少粒子、花多少毫秒。
- *
- * scene.js 会在启动时把四种花（主花 + 8 朵远景）全部生成一遍，
- * 这里按同样的种子与数量复现，用于判断是否值得改成按需生成。
- *
- *   node scripts/bench-generators.mjs
- */
-import {
-  createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry,
-  createCypressVineGeometry, FLOWER_PRESETS,
-} from '../src/generators.js';
-
-const generators = {
-  camellia: createFlowerGeometry,
-  narcissus: createDaffodilGeometry,
-  bellflower: createBellflowerGeometry,
-  cypress: createCypressVineGeometry,
-};
+// 单独测量每种花首次切换时的生成工作量（主花和 8 朵远景）。
+import { GENERATORS } from './flower-generators.mjs';
+import { FLOWER_PRESETS } from '../src/generators.js';
 
 const report = {};
-let totalMs = 0;
-let totalPoints = 0;
-for (const [type, generator] of Object.entries(generators)) {
-  const started = performance.now();
-  let points = 0;
-  points += generator({ ...FLOWER_PRESETS[type], seed: 71, hero: true }).userData.fullCount;
-  for (let i = 0; i < 8; i++) {
-    points += generator({ ...FLOWER_PRESETS[type], seed: 71 + 129 + i * 17 }).userData.fullCount;
+for (const [type, generator] of Object.entries(GENERATORS)) {
+  const preset = FLOWER_PRESETS[type];
+  const samples = [];
+  let points;
+  for (let run = 0; run < 3; run++) {
+    const started = performance.now();
+    points = generator({ ...preset, hero: true }).userData.fullCount;
+    for (let i = 0; i < 8; i++) {
+      points += generator({ ...preset, seed: preset.seed + 129 + i * 17 }).userData.fullCount;
+    }
+    samples.push(performance.now() - started);
   }
-  const ms = performance.now() - started;
-  report[type] = { ms: Math.round(ms), points };
-  totalMs += ms;
-  totalPoints += points;
+  report[type] = { meanMs: Math.round(samples.reduce((a, b) => a + b) / samples.length), points };
 }
-console.log(JSON.stringify({ ...report, total: { ms: Math.round(totalMs), points: totalPoints } }, null, 2));
+console.table(report);

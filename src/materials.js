@@ -94,15 +94,19 @@ const particleVertex = /* glsl */ `
       // 蒲公英绒球：aMeta = (起飞顺序, 生长延迟, 亮度倍率, 每颗种子各自的随机数)。
       // 同一颗种子的所有点共用这组数值，所以长出来是一整颗、飞散时也整颗一起走。
       float grow = smoothstep(aMeta.y, aMeta.y + 0.50, bloom);
-      // 越靠上的种子越早被风吹走：aMeta.x 越大越晚走。
-      float release = smoothstep(3.75, 5.10, uPhase - aMeta.x * 0.55);
-      float lift = release * release;
-      vec3 dir = normalize(position);
-      // 先沿径向松开，再被风带着向右上飘走；每颗种子的飘移量不同。
-      p = mix(aBud, position, grow) + dir * lift * (0.6 + aMeta.w * 1.0)
-        + vec3(sin(aMeta.w * 40.0) * 0.45, 0.45, cos(aMeta.w * 31.0) * 0.35) * lift
-        + vec3(1.5, 0.5, 0.2) * lift * (0.4 + aMeta.w);
-      partAlpha = grow * (1.0 - smoothstep(0.62, 1.0, release));
+      // 以整颗种子的轴向为基准。提前起飞的两颗在近景停留更久。
+      bool early = aMeta.x < 0.0;
+      float start = early ? 4.19 + aMeta.x * 1.05 : 4.19 + aMeta.x * 0.65;
+      float release = smoothstep(start, start + (early ? 1.80 : 0.98), uPhase);
+      vec3 dir = normalize(aBud);
+      float wave = sin(uPhase * 4.0 + aMeta.w * 6.2831853);
+      float angle = release * (0.5 + wave * 0.28);
+      float c = cos(angle), s = sin(angle);
+      p = mix(aBud, position, grow);
+      vec3 pivot = dir * length(aBud) * 4.0;
+      p.xy = pivot.xy + mat2(c, s, -s, c) * (p.xy - pivot.xy);
+      p += release * (dir * 0.46 + vec3(0.85 + aMeta.w, 0.42 + wave * 0.12, 0.3 * wave));
+      partAlpha = grow * (1.0 - smoothstep(0.74, 1.0, release));
       petalLight = aMeta.z > 0.0 ? aMeta.z : 1.0;
       // 飞散的种子离群后点会显得稀，略微放大让每一颗都读得出来。
       sizeBloom = grow * (1.0 + 0.9 * release);
@@ -129,9 +133,15 @@ const particleVertex = /* glsl */ `
     }
 
     float seed = aSeed * 6.2831853;
-    p.x += sin(uPhase * 2.0 + seed + p.y * 1.7) * uDrift;
-    p.y += cos(uPhase * 3.0 + seed * 1.7 + p.x) * uDrift * 0.65;
-    p.z += sin(uPhase + seed * 2.3 + p.x * 1.4) * uDrift * 0.8;
+    if (aPart > 9.5 && aPart < 10.5) {
+      // 同一把小伞共享扰动，保持冠毛和瘦果之间的距离。
+      seed = aMeta.w * 6.2831853;
+      p += vec3(sin(uPhase * 2.0 + seed), cos(uPhase * 3.0 + seed) * 0.65, sin(uPhase + seed) * 0.8) * uDrift;
+    } else {
+      p.x += sin(uPhase * 2.0 + seed + p.y * 1.7) * uDrift;
+      p.y += cos(uPhase * 3.0 + seed * 1.7 + p.x) * uDrift * 0.65;
+      p.z += sin(uPhase + seed * 2.3 + p.x * 1.4) * uDrift * 0.8;
+    }
 
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     if (aPart > 0.5 && aPart < 1.5) {

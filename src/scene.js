@@ -110,6 +110,18 @@ function createGeometry(type, seed, hero = false) {
 }
 const rand = mulberry32(20261208);
 const flowers = [];
+const recentFlowers = new Set([flowerType]);
+function rememberFlower(type) {
+  recentFlowers.delete(type);
+  recentFlowers.add(type);
+  if (recentFlowers.size <= 4) return;
+  const oldest = recentFlowers.values().next().value;
+  recentFlowers.delete(oldest);
+  for (const flower of flowers) {
+    flower.geometries[oldest]?.dispose();
+    delete flower.geometries[oldest];
+  }
+}
 // 几何体按需生成：启动只建当前花种，切换时再补；参数改动时只重建已经建过的花种。
 function ensureGeometry(flower, type) {
   if (!flower.geometries[type]) {
@@ -182,13 +194,24 @@ function updatePointScale() {
   shared.pointScale.value = bufferSize.y / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5)));
 }
 
-function applyQuality(next, automatic = false) {
-  quality = next;
-  const settings = qualitySettings[next];
+function updateDrawRanges() {
+  const settings = qualitySettings[quality];
   particleTotal = 0;
   for (const flower of flowers) {
-    const geometry = flower.points.geometry;
-    const count = Math.floor(geometry.userData.fullCount * settings.ratio);
+    let geometry = flower.points.geometry;
+    let count = Math.floor(geometry.userData.fullCount * settings.ratio);
+    // 流畅模式只保留远景实际绘制的随机样本。恢复画质时按原种子重新生成。
+    if (!flower.hero && count > geometry.attributes.position.count) {
+      replaceGeometry(flower);
+      geometry = flower.points.geometry;
+      count = Math.floor(geometry.userData.fullCount * settings.ratio);
+    } else if (!flower.hero && quality === 'eco' && count < geometry.attributes.position.count) {
+      geometry.dispose();
+      for (const [name, attribute] of Object.entries(geometry.attributes)) {
+        const data = attribute.array.slice(0, count * attribute.itemSize);
+        geometry.setAttribute(name, new THREE.BufferAttribute(data, attribute.itemSize));
+      }
+    }
     geometry.setDrawRange(0, count);
     particleTotal += count;
   }
@@ -201,6 +224,12 @@ function applyQuality(next, automatic = false) {
   const veinCount = Math.floor(veins.geometry.userData.fullCount * settings.ratio);
   veins.geometry.setDrawRange(0, veinCount);
   particleTotal += veinCount;
+}
+
+function applyQuality(next, automatic = false) {
+  quality = next;
+  const settings = qualitySettings[next];
+  updateDrawRanges();
   if (!captureMode) renderer.setPixelRatio(Math.min(devicePixelRatio, settings.dpr));
   renderer.setSize(innerWidth, innerHeight);
   updatePointScale();
@@ -219,7 +248,10 @@ function resize() {
   }
   renderer.setSize(innerWidth, innerHeight);
   updatePointScale();
-  if (paused) draw();
+  if (paused) {
+    sample(simT);
+    draw();
+  }
 }
 
 // —— 纯时间函数：镜头、花朵、叶脉共用相位，12 秒首尾无缝 ——
@@ -278,7 +310,13 @@ function sample(t) {
     -0.16 + Math.cos(phase) * 0.12 - flowerView.yaw - (1 - bloom) * 0.35,
     -0.15 + Math.sin(phase) * 0.08,
   );
-  hero.scale.setScalar(flowerView.scale * (0.55 + budGrowth * 0.45) * (0.97 + Math.sin(phase * 2) * 0.025));
+  // 竖屏在起飞前逐渐给右侧留出空间，淡出后再回到画面中心。
+  const flight = portrait && flowerType === 'dandelion'
+    ? THREE.MathUtils.smootherstep(wrapped, 5.8, 8) * (1 - THREE.MathUtils.smootherstep(wrapped, 10.8, 11.2))
+    : 0;
+  hero.position.x = -0.52 * flight;
+  const framing = 1 - flight * (1 - Math.min(1, camera.aspect / 0.70));
+  hero.scale.setScalar(flowerView.scale * framing * (0.55 + budGrowth * 0.45) * (0.97 + Math.sin(phase * 2) * 0.025));
 
   for (let i = 1; i < flowers.length; i++) {
     const f = flowers[i];
@@ -315,8 +353,9 @@ function updateFlowerUI() {
 
 function setFlower(next, announce = true) {
   if (!flowerDefinitions[next] || recording) return;
-  if (parameterRebuildTimer) flushParameterRebuild();
+  flushParameterRebuild();
   flowerType = next;
+  rememberFlower(next);
   for (const flower of flowers) flower.points.geometry = ensureGeometry(flower, flowerType);
   applyQuality(quality);
   sample(simT);
@@ -327,7 +366,8 @@ function setFlower(next, announce = true) {
 
 // —— 通用花形参数：每种花保存独立数值，同一面板重建当前花种 ——
 let parameterRebuildTimer = 0;
-let parameterRebuildType = null;
+let previewTimer = 0;
+let heroPreviewed = false;
 
 function setParameterPanel(open) {
   const visible = open && !recording;
@@ -376,38 +416,47 @@ function syncParameterForm() {
   updateParameterOutputs();
 }
 
-function rebuildFlower(type, announce = true) {
-  if (recording || !flowerDefinitions[type]) return;
-  const current = flowerParams[type];
-  for (const flower of flowers) {
-    const previous = flower.geometries[type];
-    if (!previous) continue; // 这个花种还没生成过，等切换时再按新参数建
-    flower.geometries[type] = createGeometry(type, current.seed + flower.seedOffset, flower.hero);
-    if (flowerType === type) flower.points.geometry = flower.geometries[type];
-    previous.dispose();
-  }
-  applyQuality(quality);
-  sample(simT);
-  draw();
-  if (announce) status.textContent = `已生成${flowerDefinitions[type].label} · ${petalRange(type).label} ${current.petalCount} · 种子 ${current.seed}`;
+function replaceGeometry(flower) {
+  const previous = flower.points.geometry;
+  const geometry = createGeometry(flowerType, flowerParams[flowerType].seed + flower.seedOffset, flower.hero);
+  flower.geometries[flowerType] = geometry;
+  flower.points.geometry = geometry;
+  previous.dispose();
 }
 
 function flushParameterRebuild() {
   if (!parameterRebuildTimer) return;
   clearTimeout(parameterRebuildTimer);
-  parameterRebuildTimer = 0;
-  const type = parameterRebuildType;
-  parameterRebuildType = null;
-  if (type) rebuildFlower(type, false);
+  clearTimeout(previewTimer);
+  parameterRebuildTimer = previewTimer = 0;
+  for (const flower of flowers) {
+    if (!flower.hero || !heroPreviewed) replaceGeometry(flower);
+  }
+  heroPreviewed = false;
+  updateDrawRanges();
+  sample(simT);
+  draw();
+  status.textContent = `已生成${flowerDefinitions[flowerType].label} · 种子 ${flowerParams[flowerType].seed}`;
 }
 
-function queueFlowerRebuild() {
+function queueFlowerRebuild(preview = false) {
   clearTimeout(parameterRebuildTimer);
-  parameterRebuildType = flowerType;
+  clearTimeout(previewTimer);
+  heroPreviewed = false;
   status.textContent = `参数已修改，正在重建${flowerDefinitions[flowerType].label}…`;
-  parameterRebuildTimer = setTimeout(() => flushParameterRebuild(), 90);
+  if (preview) {
+    previewTimer = setTimeout(() => {
+      replaceGeometry(heroFlower);
+      heroPreviewed = true;
+      updateDrawRanges();
+      sample(simT);
+      draw();
+    }, 70);
+  }
+  parameterRebuildTimer = setTimeout(flushParameterRebuild, preview ? 350 : 90);
 }
 
+parameterForm.addEventListener('change', flushParameterRebuild);
 parameterForm.addEventListener('submit', (event) => event.preventDefault());
 parameterForm.addEventListener('input', (event) => {
   const input = event.target.closest('[data-flower-param]');
@@ -417,7 +466,7 @@ parameterForm.addEventListener('input', (event) => {
   const value = input.type === 'color' ? input.value : Number(input.value);
   flowerParams[flowerType][key] = key === 'seed' ? Math.max(1, Math.round(value)) : value;
   updateParameterOutputs();
-  queueFlowerRebuild();
+  queueFlowerRebuild(input.type === 'range' || input.type === 'color');
 });
 
 parametersToggle.addEventListener('click', () => {
@@ -736,7 +785,8 @@ window.__setFlowerParams = (next = {}) => {
     if (Object.hasOwn(next, key)) flowerParams[flowerType][key] = next[key];
   }
   syncParameterForm();
-  rebuildFlower(flowerType, false);
+  queueFlowerRebuild();
+  flushParameterRebuild();
   return { ...flowerParams[flowerType] };
 };
 window.__record = startRecording;
