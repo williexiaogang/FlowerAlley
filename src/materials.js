@@ -21,6 +21,7 @@ const particleVertex = /* glsl */ `
   uniform float uWave;
   uniform float uLobes;
   uniform bool uUpright;
+  uniform bool uLocalOrigin;
   uniform float uBloom;
   varying vec3 vColor;
   varying float vAlpha;
@@ -124,7 +125,8 @@ const particleVertex = /* glsl */ `
       float localBloom = smoothstep(aMeta.x, min(1.0, aMeta.x + 0.62), bloom);
       p = mix(aBud, position, localBloom);
       // 展开途中略微外鼓，避免直线插值的生硬感。
-      p.xy *= 1.0 + sin(localBloom * 3.1415926) * 0.08;
+      vec2 pivot = uLocalOrigin ? aPetal.yz : vec2(0.0);
+      p.xy += (p.xy - pivot) * sin(localBloom * 3.1415926) * 0.08;
       partAlpha = mix(aMeta.y, 1.0, localBloom);
       petalLight = aMeta.z > 0.0 ? aMeta.z : 1.0;
       sizeBloom = localBloom;
@@ -144,7 +146,9 @@ const particleVertex = /* glsl */ `
     bool crown = aPart == 0.0 || (aPart >= 5.0 && aPart <= 7.0) || aPart == 9.0 || aPart == 10.0;
     float tip = crown ? clamp(aPetal.x, 0.0, 1.0) : 0.0;
     if (crown && (uTwist != 0.0 || uWave != 0.0)) {
-      vec3 q = uUpright ? p.xzy : p;
+      vec3 origin = uLocalOrigin ? aPetal.yzw : vec3(0.0);
+      vec3 q = p - origin;
+      if (uUpright) q = q.xzy;
       vec2 radial = q.xy;
       float weight = tip * tip * sizeBloom;
       // 蒲公英以整颗种子为单位变形，起飞后保持小伞完整。
@@ -162,7 +166,7 @@ const particleVertex = /* glsl */ `
         q.xy *= 1.0 + 0.28 * wave;
         q.z += 0.38 * wave;
       }
-      p = uUpright ? q.xzy : q;
+      p = origin + (uUpright ? q.xzy : q);
     }
 
     float seed = aSeed * 6.2831853;
@@ -240,6 +244,7 @@ export function createParticleMaterial(shared, { opacity = 1, drift = 0.018, blo
       uWave: { value: 0 },
       uLobes: { value: 5 },
       uUpright: { value: false },
+      uLocalOrigin: { value: false },
       uBloom: { value: bloom },
     },
     vertexShader: particleVertex,

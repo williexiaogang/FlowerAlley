@@ -15,6 +15,13 @@ export const shots = {
   dandelion: ['follow', 'breeze'],
   orchid: ['spike', 'branch', 'rise'],
   spiderlily: ['fan', 'orbit', 'rise'],
+  passion: ['halo', 'portrait', 'glide'],
+  bird: ['wing', 'branch', 'rise'],
+  hearts: ['garland', 'branch', 'glide'],
+  crest: ['fold', 'orbit', 'rise'],
+  columbine: ['spur', 'threeQuarter', 'orbit'],
+  fuchsia: ['pendant', 'rise', 'orbit'],
+  calla: ['scroll', 'cup', 'threeQuarter'],
 };
 
 export function anotherShot(type, current, random = Math.random) {
@@ -28,6 +35,13 @@ export function frameFlower(camera, target, pointer, type, shot, phase, eased) {
   const portrait = camera.aspect < 0.72;
   let yaw = 0, pitch = 0, x = 0, y = -0.15, zoom = 0;
   switch (shot) {
+    case 'halo': yaw = 0.43 * wave; pitch = 0.09 * wave; zoom = 0.38; break;
+    case 'wing': x = 0.18 - wave * 0.44; pitch = -0.14 * wave; yaw = -0.29 * wave; break;
+    case 'garland': x = -wave * 0.64; y = 0.02 + wave * 0.16; yaw = -0.15 * wave; zoom = 0.42; break;
+    case 'fold': yaw = 0.57 * wave; pitch = 0.45 + 0.15 * wave; break;
+    case 'spur': yaw = -0.13 + 1.21 * wave; pitch = -0.13; break;
+    case 'pendant': pitch = -0.25 + wave * 0.26; y = 0.12 + wave * 0.56; yaw = 0.33 * wave; break;
+    case 'scroll': yaw = 0.31 + wave * 0.53; pitch = 0.25 - wave * 0.20; zoom = 0.32; break;
     case 'portrait': yaw = -0.17 + wave * 0.13; pitch = -0.06; zoom = 0.38; break;
     case 'threeQuarter': yaw = 0.29 + wave * 0.20; pitch = 0.08; break;
     case 'rise': pitch = 0.10 - wave * 0.35; y = -0.12 - wave * 0.46; break;

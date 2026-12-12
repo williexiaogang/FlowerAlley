@@ -10,7 +10,32 @@
 </head>
 <body>
   <div id="poster" aria-hidden="true"><div class="poster-bloom"></div></div>
-  <main id="scene" aria-label="数字花境实时三维场景"></main>
+  <div id="stage">
+    <main id="scene" aria-label="数字花境实时三维场景"></main>
+  </div>
+
+  <aside class="species-bar" aria-label="花种工具栏">
+    <div class="species-heading">
+      <h2>花种</h2>
+      <span id="species-count"></span>
+    </div>
+    <div id="species-list" role="radiogroup" aria-label="选择花种"></div>
+    <div class="compact-species">
+      <span class="species-icon" aria-hidden="true"></span>
+      <select id="flower-species" aria-label="选择花的种类"></select>
+    </div>
+  </aside>
+
+  <div class="format-bar" role="group" aria-label="画面比例">
+    <button type="button" id="fit-frame" aria-pressed="true">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V4h5m4 0h5v4m0 4v4h-5m-4 0H3v-4"/></svg>
+      自适应
+    </button>
+    <button type="button" id="phone-frame" aria-pressed="false" aria-label="9:16 手机预览">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="5" y="2" width="10" height="16" rx="2"/><path d="M9 15h2"/></svg>
+      9:16
+    </button>
+  </div>
 
   <div class="plate" aria-hidden="true">
     <i></i><i></i><i></i><i></i>
@@ -91,27 +116,8 @@
     <form id="flower-form" class="parameter-form">
       <section class="parameter-section selection-section" aria-labelledby="selection-title">
         <div class="section-heading">
-          <h3 id="selection-title">花种与色彩</h3>
+          <h3 id="selection-title">花冠配色</h3>
           <span>01</span>
-        </div>
-        <label class="field-label" for="flower-species">花的种类</label>
-        <div class="select-control">
-          <select id="flower-species" aria-label="选择花的种类">
-            <option value="camellia">山茶 · Camellia</option>
-            <option value="narcissus">水仙 · Narcissus</option>
-            <option value="bellflower">风铃草 · Bellflower</option>
-            <option value="cypress">茑萝 · Cypress vine</option>
-            <option value="sunflower">向日葵 · Sunflower</option>
-            <option value="cherry">樱花 · Cherry blossom</option>
-            <option value="tulip">郁金香 · Tulip</option>
-            <option value="hydrangea">绣球 · Hydrangea</option>
-            <option value="lotus">荷花 · Lotus</option>
-            <option value="lily">百合 · Lily</option>
-            <option value="dandelion">蒲公英 · Dandelion</option>
-            <option value="orchid">兰花 · Orchid</option>
-            <option value="spiderlily">彼岸花 · Spider lily</option>
-          </select>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
         </div>
         <div class="parameter-color">
           <div class="paint-targets" role="group" aria-label="选择上色位置">

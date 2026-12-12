@@ -3,6 +3,13 @@ import { mulberry32 } from './generators.js';
 
 // 天空、地平线、环境光和随风运动的粒子。所有动作共用花期的 12 秒相位。
 const themes = {
+  passion: ['#090e2e', '#342975', '#b6ccff', '星轨花园', 'star'],
+  bird: ['#03242b', '#2a795c', '#ffd18a', '热带晨光', 'pollen'],
+  hearts: ['#30172b', '#85586d', '#ffd0d4', '蔷薇色花廊', 'mist'],
+  crest: ['#200a26', '#80204e', '#ff8866', '绯色绸谷', 'ember'],
+  columbine: ['#141633', '#435785', '#b0bfff', '高山流星', 'star'],
+  fuchsia: ['#1a0d32', '#562852', '#ffc3d9', '灯影藤廊', 'firefly'],
+  calla: ['#081b22', '#326562', '#e4ffde', '雾汀白鹭', 'mist'],
   camellia: ['#071718', '#28524a', '#c6f7de', '雪中茶园', 'snow'],
   narcissus: ['#081e31', '#376566', '#f6e7a1', '晨溪芦岸', 'mist'],
   bellflower: ['#120f29', '#453466', '#ffc4ff', '暮林流萤', 'firefly'],
@@ -74,7 +81,17 @@ function paint(canvas, type, aspect) {
   c.fillRect(0, 0, w, 900);
   const dark = '#040c16';
   const sunX = w * (['sunflower', 'narcissus', 'orchid'].includes(type) ? 0.2 : 0.81);
-  const sunY = { sunflower: 490, narcissus: 425, lotus: 182, spiderlily: 200, cherry: 225, tulip: 477 }[type];
+  const sunY = {
+    bird: 260,
+    calla: 330,
+    columbine: 145,
+    sunflower: 490,
+    narcissus: 425,
+    lotus: 182,
+    spiderlily: 200,
+    cherry: 225,
+    tulip: 477,
+  }[type];
   if (sunY) {
     const r = Math.min(w * 0.092, type === 'spiderlily' ? 85 : 52);
     gradient(sunX, sunY, r * 4, light + '65');
@@ -100,13 +117,27 @@ function paint(canvas, type, aspect) {
     c.fillStyle = color;
     c.fill();
   }
-  const alpine = type === 'lily' || type === 'orchid';
-  if (alpine || ['tulip', 'sunflower', 'dandelion', 'cherry', 'spiderlily', 'lotus', 'narcissus'].includes(type)) {
+  const alpine = type === 'columbine' || type === 'lily' || type === 'orchid';
+  if (
+    alpine ||
+    [
+      'bird',
+      'hearts',
+      'calla',
+      'tulip',
+      'sunflower',
+      'dandelion',
+      'cherry',
+      'spiderlily',
+      'lotus',
+      'narcissus',
+    ].includes(type)
+  ) {
     hills(alpine ? 405 : 555, alpine ? 165 : 60, type === 'lily' ? '#a2bbd299' : sky + '65', alpine);
     hills(alpine ? 445 : 602, alpine ? 168 : 75, sky + 'bb', alpine);
     hills(664, 83, sky + 'e0');
   }
-  if (['lotus', 'narcissus', 'spiderlily'].includes(type)) {
+  if (['calla', 'lotus', 'narcissus', 'spiderlily'].includes(type)) {
     const water = c.createLinearGradient(0, 645, 0, 900);
     water.addColorStop(0, horizon);
     water.addColorStop(1, dark);
@@ -173,6 +204,69 @@ function paint(canvas, type, aspect) {
       if (grain && i % 3 === 0) oval(x + dx, y - h, 2 + random() * 3, h * 0.09, light + '86', dx / h);
     }
   }
+  if (type === 'passion') {
+    for (let i = 0; i < 14; i++) {
+      const r = 265 + i * 23;
+      for (let j = 0; j < 340; j++) {
+        const a = random() * tau;
+        const x = r * Math.cos(a),
+          y = r * 0.52 * Math.sin(a);
+        oval(w / 2 + x * 0.88 + y * 0.48, 425 - x * 0.48 + y * 0.88, random() * 1.8, 1, light + '66');
+      }
+    }
+  }
+  if (type === 'bird') {
+    for (const side of [-1, 1])
+      for (let j = 0; j < 15; j++) {
+        const x = side === 1 ? 0 : w;
+        const angle = (side === 1 ? 0 : Math.PI) - side * (0.26 + random() * 1.08);
+        leaf(
+          x,
+          600 + random() * 390,
+          (0.22 + random() * 0.31) * Math.min(w, 1050),
+          angle,
+          j % 2 ? '#072d29' : '#125346',
+        );
+      }
+  }
+  if (type === 'hearts') {
+    for (let j = 0; j < 5; j++) {
+      const r = w * (0.32 + 0.055 * j);
+      c.strokeStyle = sky + '90';
+      c.lineWidth = 8;
+      c.beginPath();
+      c.ellipse(w / 2, 530, r, 300 + j * 48, 0, Math.PI, tau);
+      c.stroke();
+      for (const side of [-1, 1]) line(w / 2 + r * side, 530, w / 2 + r * side, 900, sky + '99', 8);
+    }
+    for (let i = 0; i < 130; i++) {
+      const x = random() * w,
+        y = 110 + random() * 700;
+      if (Math.abs(x - w / 2) > w * 0.28) gradient(x, y, random() * 26 + 4, light + '59');
+    }
+  }
+  if (type === 'crest') {
+    for (let i = 0; i < 72; i++) {
+      c.beginPath();
+      c.moveTo(0, 310 + i * 6);
+      c.bezierCurveTo(w * 0.35, 1000 - i * 5, w * 0.58, 85 + i * 13, w, 550 - i * 5);
+      c.strokeStyle = light + '38';
+      c.lineWidth = 1;
+      c.stroke();
+    }
+  }
+  if (type === 'fuchsia') {
+    for (const side of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        const x = w * (0.5 + side * (0.29 + 0.049 * i)),
+          y = 130 + random() * 330;
+        line(x, 0, x, y, sky, 2);
+        gradient(x, y, 78, '#ff866e9e');
+        oval(x, y, 12, 20, light + '9c');
+      }
+  }
+  if (type === 'calla') grasses(420, 135, false);
+  if (type === 'columbine') grasses(230, 190, true);
   if (type === 'sunflower') grasses(310, 420, true);
   if (type === 'narcissus') grasses(470, 180, true);
   if (type === 'dandelion') grasses(360, 660, false);
@@ -199,7 +293,7 @@ function paint(canvas, type, aspect) {
       line(0, 645, w, 645, light + '3d', 2);
     }
   }
-  if (['orchid', 'cypress', 'hydrangea', 'camellia'].includes(type)) {
+  if (['fuchsia', 'orchid', 'cypress', 'hydrangea', 'camellia'].includes(type)) {
     for (const side of [-1, 1])
       for (let i = 0; i < 10; i++) {
         let x = (side === 1 ? 0 : w) + side * w * 0.26 * random();

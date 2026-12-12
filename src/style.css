@@ -44,8 +44,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 }
 svg { display: block; }
 
-#scene, #poster { position: fixed; inset: 0; }
-#scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+#poster { position: fixed; inset: 0; }
 #poster {
   display: grid;
   place-items: center;
@@ -339,35 +338,6 @@ h1 {
 .section-heading h3 { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.08em; }
 .section-heading > span { color: var(--lime-200); font: 10px/1 var(--font-mono); letter-spacing: 0.08em; }
 .field-label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
-.select-control { position: relative; }
-.select-control select {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 40px 0 14px;
-  appearance: none;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
-  color: var(--text);
-  background: var(--ink-900);
-  font-size: 12px;
-  transition: border-color 180ms var(--ease);
-}
-.select-control select:hover { border-color: var(--sage-500); }
-.select-control select option { color: var(--text); background: var(--ink-900); }
-.select-control svg {
-  position: absolute;
-  top: 50%;
-  right: 12px;
-  width: 17px;
-  height: 17px;
-  transform: translateY(-50%);
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
 .parameter-color { display: flex; align-items: center; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 12px; }
 .paint-targets { display: flex; gap: 4px; }
 .paint-targets button {
@@ -497,7 +467,7 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 3px sol
   color: var(--muted);
   font-size: 13px;
 }
-body.editing #scene { right: 392px; }
+
 @media (min-width: 701px) {
   body.editing #scene::after {
     content: "";
@@ -509,7 +479,7 @@ body.editing #scene { right: 392px; }
   }
 }
 @media (max-width: 700px) {
-  body.editing #scene { right: 0; bottom: 59dvh; }
+
   body.editing .parameter-panel { top: 41dvh; bottom: 0; height: auto; left: 0; right: 0; border-radius: 20px 20px 0 0; }
   body.editing .chrome, body.editing .plate { display: none; }
   body.editing .parameter-header { padding: 10px 16px; }
@@ -579,6 +549,161 @@ body.editing #scene { right: 392px; }
 @media (max-height: 620px) and (min-width: 701px) {
   .specimen { display: none; }
   .parameter-panel { top: 88px; bottom: 112px; }
+}
+
+/* 花种与画幅独立于右侧参数面板。预览框内只有实际录制的画布。 */
+#stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  container-type: size;
+}
+#scene { position: relative; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+#scene canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+body.editing #stage { right: 392px; }
+.species-bar, .format-bar {
+  position: fixed;
+  z-index: 3;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 38px #0003;
+  backdrop-filter: blur(22px);
+}
+.species-bar {
+  top: 148px;
+  bottom: 42px;
+  left: 38px;
+  width: 174px;
+  max-height: 748px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 20px;
+  padding: 0 6px 8px;
+}
+.species-heading { display: flex; align-items: baseline; justify-content: space-between; padding: 16px 12px 12px; }
+.species-heading h2 { margin: 0; font: 500 14px var(--font-serif); letter-spacing: .15em; }
+#species-count { color: var(--muted); font: 11px var(--font-mono); }
+#species-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(52px, 1fr);
+  gap: 2px;
+  padding: 2px 3px;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sage-500) transparent;
+}
+.species-item {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 3px;
+  padding: 3px 0;
+  grid-template-rows: minmax(0, 1fr) 15px;
+  border-radius: 12px;
+  font-size: 11px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.species-item input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.species-item:hover { background: var(--hover); color: var(--text); }
+.species-item:has(:checked) { color: var(--text); background: #cbed9d17; box-shadow: inset 0 0 0 1px var(--sage-500); }
+.species-item:has(:focus-visible) { outline: 2px solid var(--focus); }
+.species-item:has(:disabled) { cursor: not-allowed; opacity: .6; }
+.species-icon {
+  height: min(100%, 38px);
+  aspect-ratio: 1;
+  background: url('./flower-icons.png') var(--offset) center / auto 100% no-repeat;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+.compact-species { display: none; }
+.format-bar {
+  top: 32px;
+  right: 170px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 24px;
+}
+.format-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 7px 12px;
+  background: transparent;
+  border-radius: 20px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.format-bar svg { width: 17px; height: 17px; stroke: currentColor; fill:none; stroke-width: 1.5; }
+.format-bar button:hover { background: var(--hover); }
+.format-bar button[aria-pressed="true"] { background: var(--sage-100); color: var(--ink-900); }
+body.phone-preview { background: radial-gradient(ellipse at center, #192c22, var(--ink-950) 78%); }
+.phone-preview #stage { inset: 82px 32px 136px 222px; }
+.phone-preview .specimen-sep, .phone-preview .specimen span:last-child { display: none; }
+.phone-preview.editing .specimen { max-width: 146px; }
+.phone-preview.editing .identity { max-width: 260px; }
+.phone-preview.editing #stage { right: 412px; }
+.phone-preview #scene {
+  width: min(100cqw, 56.25cqh);
+  height: auto;
+  aspect-ratio: 9/16;
+  outline: 1px solid var(--line-strong);
+  box-shadow: 0 18px 72px #0008;
+}
+.phone-preview.editing #scene::after { display: none; }
+.capture-mode .format-bar, .capture-mode .species-bar { display: none; }
+@media (min-width: 701px) {
+  body.editing:not(.phone-preview) #stage { left: 216px; }
+  .editing .plate-edge-left { display: none; }
+}
+@media (min-width: 701px) and (max-height: 620px) {
+  .species-bar { top: 96px; bottom: 24px; }
+  .phone-preview #stage { top: 80px; bottom: 108px; }
+}
+@media (max-width: 1000px) {
+  .format-bar { right: 158px; }
+  .species-heading, #species-list { display: none; }
+  .species-bar { top: 142px; left: 38px; width: auto; padding: 0; bottom: auto; }
+  .compact-species { display: flex; align-items: center; padding-left: 10px; gap: 6px; }
+  .compact-species .species-icon { width: 25px; height: 25px; }
+  .compact-species select { height: 38px; max-width: 115px; border: 0; background: transparent; color: var(--text); font-size: 13px; border-radius: 14px; }
+  .compact-species option { background: var(--ink-900); }
+  .phone-preview #stage, body.editing:not(.phone-preview) #stage { left: 0; }
+  .phone-preview #stage { top: 136px; right: 0; }
+  .phone-preview.editing #stage { top: 194px; right: 392px; }
+}
+@media (max-width: 700px) {
+  .species-bar { left: 18px; top: 98px; }
+  .format-bar { right: 18px; top: 98px; }
+  .format-bar button { padding: 8px 9px; }
+  .masthead .specimen { white-space: nowrap; margin-top: 7px; }
+  .specimen-sep, .specimen span:last-child, .phase-meter, #hud { display: none; }
+  .phone-preview #stage { inset: 150px 8px 176px; }
+  body.editing #stage, body.editing.phone-preview #stage { inset: 55px 0 59dvh; }
+  body.editing .species-bar { top: 8px; left: 8px; }
+  body.editing .format-bar { top: 8px; right: 8px; }
+}
+@media (max-width: 370px) {
+  .species-bar { left: 10px; }
+  .format-bar { right: 10px; }
+  .format-bar button { padding-inline: 7px; }
+  .compact-species select { max-width: 92px; }
+}
+@media (max-height: 550px) and (max-width: 700px) {
+  .masthead, .gesture-hint, .status { display: none; }
+  .species-bar, .format-bar { top: 10px; }
+  .phone-preview #stage { top: 60px; bottom: 120px; }
+}
+@media (min-width: 701px) and (max-width: 1000px) and (max-height: 620px) {
+  .species-bar { top: 95px; }
+  .phone-preview.editing #stage { top: 142px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

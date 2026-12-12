@@ -1,6 +1,7 @@
 import {
   createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry,
 } from '../src/generators.js';
+import { specialFlowers } from '../src/generators-special.js';
 import * as extra from '../src/generators-extra.js';
 
 export const GENERATORS = {
@@ -17,4 +18,5 @@ export const GENERATORS = {
   dandelion: extra.createDandelionGeometry,
   orchid: extra.createOrchidGeometry,
   spiderlily: extra.createSpiderLilyGeometry,
+  ...Object.fromEntries(Object.entries(specialFlowers).map(([key, flower]) => [key, flower.generator])),
 };

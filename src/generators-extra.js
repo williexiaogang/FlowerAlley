@@ -86,7 +86,7 @@ Object.assign(FLOWER_PRESETS, EXTRA_PRESETS);
 
 // —— 点云容器：与 generators.js 的四个生成器同一套属性与洗牌逻辑 ——
 // 新花一律用 part 9（通用花部）与 part 10（蒲公英），形状由几何体决定。
-function createCloud(type, options) {
+export function createCloud(type, options) {
   const settings = flowerSettings(type, options);
   const range = PETAL_RANGES[type];
   // flowerSettings 把花瓣数限制在山茶的 3–12，新花按自己的范围重新取值（没传就用预设值）。
@@ -207,7 +207,7 @@ function addPetal(cloud, {
 }
 
 // —— 花茎与叶片：broad 是山茶那种侧生平展叶，blade 是郁金香、兰花那种从基部直立的带状叶 ——
-function addStem(cloud, {
+export function addStem(cloud, {
   leafBase, top = -0.14, bend = 0.14, offsetZ = -0.10,
   leafStyle = 'broad', leafRoot = 'along', leafLength = 0.72, leafLift = 0.34, leafHalf = 0.14,
   stemAlpha = 0.39, stemCount = [850, 260], leafCount = [350, 90], stem = true, leaves = true, leafTotal = null,

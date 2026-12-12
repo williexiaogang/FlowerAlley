@@ -1,7 +1,7 @@
 # FlowerAlley · 数字花境
 
-Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数协议。
-花形由 `src/generators.js`（原有四种）与 `src/generators-extra.js`（新增九种）采样成点云，
+Three.js 与 GLSL 实时生成的粒子花境：二十种花共用一套参数协议。
+花形由 `src/generators.js`（原有四种）与 `src/generators-extra.js`（九种）及 `src/generators-special.js`（七种）采样成点云，
 开花动画在顶点着色器里完成，没有模型与贴图下载。
 
 ## 运行
@@ -9,6 +9,11 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
     npm install
     npm run dev        # 本地开发
     npm run build      # 产物在 dist/，base 为相对路径，可直接静态托管
+
+## 切换花种与画幅
+
+在左侧花种栏直接选花，窄屏使用左上方的下拉菜单。切换花种会保留当前花期和各自的编辑参数。
+右上方可在自适应与 9:16 手机预览之间切换。竖屏模式会重新取景，录制时使用至少 720 × 1280 的画布，工具栏不会录入。
 
 ## 花形实验室
 
@@ -25,7 +30,7 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
 
 ## 花种
 
-「花瓣 / 裂片」滑杆的范围与标签跟着花种走；当前花种读不到的参数（例如新花都不用的「花筒比例」）会自动收起。
+「花瓣 / 裂片」滑杆的范围与标签跟着花种走；当前花种读不到的参数会自动收起。
 
 | 花 | 拉丁学名 | 花瓣滑杆 | 层数滑杆的含义 |
 | --- | --- | --- | --- |
@@ -42,15 +47,26 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
 | 蒲公英 | Taraxacum officinale | 种子数量 16–72 | 每颗种子冠毛的轮数 |
 | 兰花 | Phalaenopsis aphrodite | 花朵数量 1–5 | 花朵沿花序的分布范围 |
 | 彼岸花 | Lycoris radiata | 小花数量 3–9 | 小花轮数 |
+| 西番莲 | Passiflora caerulea | 每轮花丝 24–100 | 花丝轮数 |
+| 天堂鸟 | Strelitzia reginae | 萼片 3–10 | 固定 |
+| 荷包牡丹 | Lamprocapnos spectabilis | 垂花 2–9 | 固定 |
+| 鸡冠花 | Celosia argentea var. cristata | 褶皱 3–18 | 扇面层数 |
+| 耧斗菜 | Aquilegia vulgaris | 花距 3–10 | 固定 |
+| 倒挂金钟 | Fuchsia × hybrida | 萼片 3–8 | 裙瓣层数 |
+| 马蹄莲 | Zantedeschia aethiopica | 固定单片佛焰苞 | 固定 |
+
+[开发表](ROADMAP.md) 列出后续花种、作品收藏与物种融合计划。
 
 蒲公英只画绒球：每颗种子从花托长出瘦果、喙与冠毛，铺成一颗球，再随风散去；「花冠颜色」是冠毛的颜色。
 
 ## 工具
 
+    npm run preview:flowers -- --icons  # 新增花种或修改花形后重新生成工具栏缩略图
     npm run preview:flowers      # 把全部花种投影成对照 PNG（每 4 种一张，上排盛放、下排半开，左列正面、右列斜视），输出到 preview-shots/
                                 # 只画指定花种：node scripts/preview-flowers.mjs sunflower tulip
     npm run preview:bellflower   # 把风铃草点云投影成 PNG（侧视 / 看花口 / 俯视，盛放与半开），输出到 preview-shots/
-    npm run bench:generators     # 测量四种花全部几何体的生成耗时
+    npm run bench:generators     # 测量全部花种的生成耗时
+    node --test scripts/flowers.test.mjs  # 检查花种登记、固定种子及参数边界
     node scripts/verify-content.mjs   # 无头浏览器自检（可渲染、无报错、无 404、循环首尾一致），需要 Python + Pillow
 
 ## 成片下载
@@ -60,6 +76,6 @@ Three.js 与 GLSL 实时生成的粒子花境：十三种花共用一套参数�
 
 ## URL 参数
 
-    ?flower=bellflower   # 初始花种：camellia | narcissus | bellflower | cypress | sunflower | cherry | tulip | hydrangea | lotus | lily | dandelion | orchid | spiderlily
+    ?flower=bellflower   # 初始花种：camellia | narcissus | bellflower | cypress | sunflower | cherry | tulip | hydrangea | lotus | lily | dandelion | orchid | spiderlily | passion | bird | hearts | crest | columbine | fuchsia | calla
     ?t=7                 # 停在第 7 秒（盛放）并暂停
     ?capture=1           # 录制模式：隐藏界面，使用预设运镜

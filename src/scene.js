@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
+import { specialFlowers } from './generators-special.js';
 import { createPalette } from './palette.js';
 import { shots, anotherShot, frameFlower } from './camera.js';
 import { createGarden } from './garden.js';
@@ -49,7 +50,7 @@ try {
 }
 
 renderer.setPixelRatio(captureMode ? 1 : Math.min(devicePixelRatio, innerWidth < 700 ? 1.35 : 1.5));
-renderer.setSize(mount.clientWidth, mount.clientHeight);
+renderer.setSize(mount.clientWidth, mount.clientHeight, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -90,7 +91,48 @@ const flowerDefinitions = {
   dandelion: { label: '蒲公英', latin: 'Taraxacum officinale', download: null, generator: createDandelionGeometry, tilt: 0.30, yaw: 0, scale: 1.15 },
   orchid: { label: '兰花', latin: 'Phalaenopsis aphrodite', download: null, generator: createOrchidGeometry, tilt: 0.12, yaw: 0, scale: 1.23 },
   spiderlily: { label: '彼岸花', latin: 'Lycoris radiata', download: null, generator: createSpiderLilyGeometry, tilt: 0.29, yaw: 0, scale: 0.93 },
+  ...specialFlowers,
 };
+const speciesList = document.getElementById('species-list');
+const compactIcon = document.querySelector('.compact-species .species-icon');
+const icons = Object.keys(flowerDefinitions).sort();
+document.getElementById('species-count').textContent = icons.length;
+const speciesInputs = new Map();
+for (const [key, flower] of Object.entries(flowerDefinitions)) {
+  speciesSelect.add(new Option(flower.label, key));
+  const item = document.createElement('label');
+  item.className = 'species-item';
+  item.title = flower.latin;
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'species';
+  input.value = key;
+  input.addEventListener('change', () => setFlower(key));
+  const icon = document.createElement('span');
+  icon.className = 'species-icon';
+  const offset = icons.indexOf(key) / (icons.length - 1) * 100 + '%';
+  icon.style.setProperty('--offset', offset);
+  item.append(input, icon, flower.label);
+  speciesList.append(item);
+  speciesInputs.set(key, { input, offset });
+}
+
+const fitFrame = document.getElementById('fit-frame');
+const phoneFrame = document.getElementById('phone-frame');
+let phonePreview = false;
+function setFrame(phone) {
+  if (recording || phonePreview === phone) return;
+  phonePreview = phone;
+  document.body.classList.toggle('phone-preview', phone);
+  fitFrame.setAttribute('aria-pressed', String(!phone));
+  phoneFrame.setAttribute('aria-pressed', String(phone));
+  pointer.set(0, 0);
+  pointerTarget.set(0, 0);
+  resize(false);
+  status.textContent = phone ? '9:16 手机预览 · 录制将使用竖屏画幅' : '画面已自适应窗口';
+}
+fitFrame.addEventListener('click', () => setFrame(false));
+phoneFrame.addEventListener('click', () => setFrame(true));
 const requestedFlower = params.get('flower');
 let flowerType = Object.hasOwn(flowerDefinitions, requestedFlower) ? requestedFlower : 'camellia';
 const shapeDefaults = { twist: 0, wave: 0, lobes: 5 };
@@ -218,19 +260,29 @@ function updateDrawRanges() {
   if (veins.visible) particleTotal += veinCount;
 }
 
+function sizeRenderer() {
+  const ratio = captureMode ? 1 : Math.min(devicePixelRatio, qualitySettings[quality].dpr);
+  if (phonePreview) {
+    // 画布按 9×16 的偶数倍分配像素，避免小数 DPR 导致录制比例偏差。
+    const unit = Math.max(recording ? 80 : 2, Math.round(mount.clientHeight * ratio / 32) * 2);
+    renderer.setDrawingBufferSize(9 * unit, 16 * unit, 1);
+  } else {
+    renderer.setDrawingBufferSize(mount.clientWidth, mount.clientHeight, ratio);
+  }
+  updatePointScale();
+}
+
 function applyQuality(next, automatic = false) {
   quality = next;
   const settings = qualitySettings[next];
   updateDrawRanges();
-  if (!captureMode) renderer.setPixelRatio(Math.min(devicePixelRatio, settings.dpr));
-  renderer.setSize(mount.clientWidth, mount.clientHeight);
-  updatePointScale();
+  sizeRenderer();
   qualityButton.textContent = automatic ? `${settings.label} · 自动` : settings.label;
   qualityButton.setAttribute('aria-label', `当前${qualityButton.textContent}画质，点击切换`);
 }
 
 function resize(adjustQuality = true) {
-  camera.aspect = mount.clientWidth / mount.clientHeight;
+  camera.aspect = phonePreview ? 9 / 16 : mount.clientWidth / mount.clientHeight;
   garden = updateGarden(flowerType, camera.aspect);
   camera.fov = camera.aspect < 0.72 ? 46 : 42;
   camera.updateProjectionMatrix();
@@ -239,8 +291,7 @@ function resize(adjustQuality = true) {
     const auto = innerWidth < 700 ? 'balanced' : 'high';
     if (auto !== quality) applyQuality(auto);
   }
-  renderer.setSize(mount.clientWidth, mount.clientHeight);
-  updatePointScale();
+  sizeRenderer();
   if (paused) {
     sample(simT);
     draw();
@@ -328,6 +379,10 @@ function sample(t) {
 function updateFlowerUI() {
   const definition = flowerDefinitions[flowerType];
   speciesSelect.value = flowerType;
+  const { input, offset } = speciesInputs.get(flowerType);
+  input.checked = true;
+  compactIcon.style.setProperty('--offset', offset);
+  input.closest('label').scrollIntoView({ block: 'nearest' });
   document.getElementById('parameter-flower').textContent = definition.label;
   document.getElementById('specimen-name').textContent = definition.latin;
   hudText = ''; // 花种换了，种子读数要跟着刷新
@@ -380,7 +435,8 @@ function updateEffects() {
     u.uTwist.value = THREE.MathUtils.degToRad(current.twist);
     u.uWave.value = current.wave / 100;
     u.uLobes.value = current.lobes;
-    u.uUpright.value = ['tulip', 'lotus', 'bellflower', 'dandelion'].includes(flowerType);
+    u.uLocalOrigin.value = Object.hasOwn(specialFlowers, flowerType);
+    u.uUpright.value = ['tulip', 'lotus', 'bellflower', 'dandelion', 'calla', 'fuchsia'].includes(flowerType);
   }
 }
 
@@ -401,6 +457,11 @@ function updateParameterOutputs() {
 }
 
 // 「花瓣 / 裂片」滑杆的范围与标签跟着花种走：聚花型的「花瓣」其实是小花数量。
+const structureLabels = parameterInputs.flatMap(input => {
+  const label = input.closest('.parameter-row')?.querySelector('span');
+  return label && input.dataset.flowerParam !== 'petalCount'
+    ? [{ label, key: input.dataset.flowerParam, original: label.textContent }] : [];
+});
 const petalInput = document.getElementById('flower-petals');
 const petalLabel = document.getElementById('flower-petals-label');
 const DEFAULT_PETAL_RANGE = { min: 3, max: 12, label: '花瓣 / 裂片', unit: ' 枚' };
@@ -415,6 +476,9 @@ function syncParameterForm() {
   petalInput.max = range.max;
   petalInput.dataset.unit = range.unit;
   petalLabel.textContent = range.label;
+  for (const { label, key, original } of structureLabels) {
+    label.textContent = flowerDefinitions[flowerType].labels?.[key] ?? original;
+  }
   // 当前花种读不到的参数把整行收起。
   const unused = UNUSED_PARAMS[flowerType] || [];
   for (const input of parameterInputs) {
@@ -721,7 +785,8 @@ speciesSelect.addEventListener('change', () => setFlower(speciesSelect.value));
 
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (freeView || recording || captureMode) return;
-  pointerTarget.set((event.clientX / mount.clientWidth - 0.5) * 2, -(event.clientY / mount.clientHeight - 0.5) * 2);
+  const rect = mount.getBoundingClientRect();
+  pointerTarget.set((event.clientX - rect.left) / rect.width * 2 - 1, 1 - (event.clientY - rect.top) / rect.height * 2);
 });
 renderer.domElement.addEventListener('pointerleave', () => pointerTarget.set(0, 0));
 addEventListener('keydown', (event) => {
@@ -733,7 +798,7 @@ addEventListener('keydown', (event) => {
     togglePlay();
   }
 });
-addEventListener('resize', () => resize());
+addEventListener('resize', () => { if (!recording) resize(); });
 
 // —— 浏览器内录制：优先 MP4，其他浏览器自动使用 WebM；只录画布，不录 UI ——
 function selectMimeType() {
@@ -750,6 +815,7 @@ async function startRecording() {
   flushParameterRebuild();
   recording = true;
   setParameterPanel(false);
+  if (phonePreview) sizeRenderer();
   recordReturnToFreeView = freeView;
   if (freeView) {
     savedPosition.copy(camera.position);
@@ -762,7 +828,8 @@ async function startRecording() {
   qualityButton.disabled = true;
   viewSelect.disabled = true;
   parametersToggle.disabled = true;
-  speciesSelect.disabled = true;
+  fitFrame.disabled = phoneFrame.disabled = speciesSelect.disabled = true;
+  for (const { input } of speciesInputs.values()) input.disabled = true;
   seedShuffleButton.disabled = true;
   window.__seek(0);
   window.__play();
@@ -782,12 +849,14 @@ async function startRecording() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     stream.getTracks().forEach((track) => track.stop());
     recording = false;
+    resize(false);
     recordButton.disabled = false;
     playButton.disabled = false;
     qualityButton.disabled = false;
     viewSelect.disabled = false;
     parametersToggle.disabled = false;
-    speciesSelect.disabled = false;
+    fitFrame.disabled = phoneFrame.disabled = speciesSelect.disabled = false;
+    for (const { input } of speciesInputs.values()) input.disabled = false;
     seedShuffleButton.disabled = false;
     recordButton.querySelector('span').textContent = '录制 12 秒';
     if (recordReturnToFreeView) {
@@ -844,7 +913,7 @@ window.__setFlowerParams = (next = {}) => {
 };
 window.__record = startRecording;
 window.__getState = () => ({
-  paused, quality, recording, freeView, viewMode, shot, flowerType, simT,
+  paused, quality, recording, freeView, viewMode, phonePreview, shot, flowerType, simT,
   bloom: heroMaterial.uniforms.uBloom.value,
   currentFlowerParams: { ...flowerParams[flowerType] },
   flowerParams: Object.fromEntries(Object.entries(flowerParams).map(([type, values]) => [type, { ...values }])),

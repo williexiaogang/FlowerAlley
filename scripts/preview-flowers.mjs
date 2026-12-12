@@ -16,16 +16,18 @@ import { FLOWER_PRESETS } from '../src/generators.js';
 import { GENERATORS } from './flower-generators.mjs';
 
 const args = process.argv.slice(2);
-const field = args.includes('--field');
+// --icons 将全部花种按代号排序，生成左侧工具栏使用的横向图集。
+const icons = args.includes('--icons');
+const field = !icons && args.includes('--field');
 const types = args.filter((arg) => !arg.startsWith('--'));
 // 還沒實作的花種會是 undefined，直接跳過。
 const list = (types.length ? types : Object.keys(GENERATORS)).filter((type) => GENERATORS[type]);
 const OUT = join(process.cwd(), 'preview-shots');
 mkdirSync(OUT, { recursive: true });
 
-const PANEL = 340;
-const BLOOMS = [1, 0.45];
-const TILTS = [0, 0.85];
+const PANEL = icons ? 80 : 340;
+const BLOOMS = icons ? [1] : [1, 0.45];
+const TILTS = icons ? [0] : [0, 0.85];
 const smooth = (x, a, b) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -87,14 +89,17 @@ function renderSheet(sheetTypes, sheetIndex) {
     const alpha = geometry.getAttribute('aAlpha').array;
     const part = geometry.getAttribute('aPart').array;
     const total = position.length / 3;
+    const tilt = icons ? ({ lotus: 0.8, tulip: 0.42, bellflower: 0.39, narcissus: 0.26 }[type] ?? 0.08) : 0;
+    const skip = i => icons ? part[i] === 2 || part[i] === 3 : position[i * 3 + 1] < -1.1;
     // 取景：盛放状态的上半部分（花冠与花茎上段），四格共用同一视窗。
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     for (let i = 0; i < total; i++) {
-      if (position[i * 3 + 1] < -1.1) continue;
+      if (skip(i)) continue;
+      const y = position[i * 3 + 1] * Math.cos(tilt) - position[i * 3 + 2] * Math.sin(tilt);
       minX = Math.min(minX, position[i * 3]);
       maxX = Math.max(maxX, position[i * 3]);
-      minY = Math.min(minY, position[i * 3 + 1]);
-      maxY = Math.max(maxY, position[i * 3 + 1]);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
     }
     const span = Math.max(maxX - minX, maxY - minY) * 1.08;
     const cx = (minX + maxX) / 2;
@@ -102,13 +107,14 @@ function renderSheet(sheetTypes, sheetIndex) {
     report.push({ type, points: total, span: +span.toFixed(2) });
 
     BLOOMS.forEach((bloom, rowIndex) => {
-      TILTS.forEach((tilt, colIndex) => {
-        const cos = Math.cos(tilt);
-        const sin = Math.sin(tilt);
+      TILTS.forEach((angle, colIndex) => {
+        const cos = Math.cos(tilt + angle);
+        const sin = Math.sin(tilt + angle);
         const x0 = (typeIndex * TILTS.length + colIndex) * PANEL;
         const y0 = rowIndex * PANEL;
         const phase = bloom >= 1 ? 3.6 : 2.4;
         for (let i = 0; i < total; i++) {
+          if (icons && skip(i)) continue;
           const p = samplePoint(geometry, i, bloom, phase);
           const ry = p.y * cos - p.z * sin;
           const rz = p.y * sin + p.z * cos;
@@ -116,7 +122,7 @@ function renderSheet(sheetTypes, sheetIndex) {
           const sy = y0 + (cy - ry) / span * PANEL + PANEL / 2;
           if (sx < x0 || sx >= x0 + PANEL || sy < y0 || sy >= y0 + PANEL) continue;
           const depth = 0.45 + 0.55 * Math.min(1, Math.max(0, (rz + 1.0) / 2.0));
-          const gain = alpha[i] * p.alpha * depth * (part[i] > 6.5 && part[i] < 7.5 ? 0.20 : 0.30);
+          const gain = (icons ? 1.65 : 1) * alpha[i] * p.alpha * depth * (part[i] > 6.5 && part[i] < 7.5 ? 0.20 : 0.30);
           splat(sx, sy, color[i * 3], color[i * 3 + 1], color[i * 3 + 2], gain);
         }
       });
@@ -157,9 +163,10 @@ function renderSheet(sheetTypes, sheetIndex) {
     chunk('IDAT', deflateSync(raw, { level: 6 })),
     chunk('IEND', Buffer.alloc(0)),
   ]);
-  const file = join(OUT, `flowers-${sheetIndex}.png`);
+  const file = icons ? join(process.cwd(), 'src', 'flower-icons.png') : join(OUT, `flowers-${sheetIndex}.png`);
   writeFileSync(file, png);
   console.log(file, JSON.stringify(report));
 }
 
-for (let i = 0; i < list.length; i += 4) renderSheet(list.slice(i, i + 4), i / 4 + 1);
+if (icons) renderSheet(Object.keys(GENERATORS).sort(), 1);
+else for (let i = 0; i < list.length; i += 4) renderSheet(list.slice(i, i + 4), i / 4 + 1);
