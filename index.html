@@ -81,11 +81,12 @@
         <p class="parameter-overline">BOTANICAL CONTROLS</p>
         <h2 id="parameter-title">花形实验室</h2>
       </div>
-      <button id="parameters-close" class="panel-close" type="button" aria-label="关闭参数面板">
+      <button id="freeze-bloom" type="button" aria-pressed="false">定格盛开</button>
+    <button id="parameters-close" class="panel-close" type="button" aria-label="关闭参数面板">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <p class="parameter-intro">调整会实时作用于整片花境，每种花独立保存自己的参数。</p>
+    <p class="parameter-intro">选花冠或瓣尖上色，再用旋扭和波浪改变花形。</p>
 
     <form id="flower-form" class="parameter-form">
       <section class="parameter-section selection-section" aria-labelledby="selection-title">
@@ -113,16 +114,51 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
         </div>
         <div class="parameter-color">
-          <label for="flower-color">花冠颜色</label>
-          <div class="color-control">
-            <output for="flower-color" id="flower-color-value">#E8F0EB</output>
-            <input id="flower-color" type="color" data-flower-param="color" value="#e8f0eb" aria-label="花冠颜色">
+          <div class="paint-targets" role="group" aria-label="选择上色位置">
+            <button type="button" data-paint="flower-color" aria-pressed="true">花冠</button>
+            <button type="button" data-paint="flower-tip" aria-pressed="false">瓣尖</button>
           </div>
+          <span id="color-name" aria-live="polite"></span>
         </div>
+        <div class="flower-swatches" role="radiogroup" aria-label="花冠颜色色板"></div>
+        <label class="color-control">
+          <span>自定义花冠颜色</span>
+          <output for="flower-color" id="flower-color-value"></output>
+          <input id="flower-color" type="color" data-flower-param="color" value="#e8f0eb" aria-label="花冠颜色">
+        </label>
+        <label class="color-control" hidden>
+          <span>自定义瓣尖颜色</span>
+          <output for="flower-tip" id="flower-tip-value"></output>
+          <input id="flower-tip" type="color" data-flower-param="tipColor" value="#fff08b" aria-label="瓣尖颜色">
+        </label>
+        <label class="parameter-row" for="flower-gradient">
+          <span>瓣尖渐变</span><output for="flower-gradient" id="flower-gradient-value"></output>
+          <input id="flower-gradient" type="range" data-flower-param="gradient" min="0" max="100" step="1" data-unit="%" value="0">
+        </label>
       </section>
 
       <fieldset class="parameter-group">
-        <legend><span>花冠结构</span><span>02</span></legend>
+        <legend><span>奇想花形</span><span>02</span></legend>
+        <label class="parameter-row" for="flower-twist">
+          <span>花冠旋扭</span><output for="flower-twist" id="flower-twist-value"></output>
+          <input id="flower-twist" type="range" data-flower-param="twist" min="-180" max="180" step="1" data-unit="°" value="0">
+        </label>
+        <label class="parameter-row" for="flower-wave">
+          <span>波浪幅度</span><output for="flower-wave" id="flower-wave-value"></output>
+          <input id="flower-wave" type="range" data-flower-param="wave" min="0" max="100" step="1" data-unit="%" value="0">
+        </label>
+        <label class="parameter-row" for="flower-lobes">
+          <span>波峰数量</span><output for="flower-lobes" id="flower-lobes-value"></output>
+          <input id="flower-lobes" type="range" data-flower-param="lobes" min="2" max="16" step="1" value="5">
+        </label>
+        <div class="parameter-actions">
+          <button id="flower-mutate" class="primary-action" type="button">随机变形</button>
+          <button id="flower-straight" class="secondary-action" type="button">清除变形</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="parameter-group">
+        <legend><span>花冠结构</span><span>03</span></legend>
         <label class="parameter-row" for="flower-petals">
           <span id="flower-petals-label">花瓣 / 裂片</span><output for="flower-petals" id="flower-petals-value">10 枚</output>
           <input id="flower-petals" type="range" data-flower-param="petalCount" data-unit=" 枚" min="3" max="12" step="1" value="10">
@@ -158,7 +194,7 @@
       </fieldset>
 
       <fieldset class="parameter-group">
-        <legend><span>茎叶与粒子</span><span>03</span></legend>
+        <legend><span>茎叶与粒子</span><span>04</span></legend>
         <label class="parameter-row" for="flower-stem">
           <span>花茎长度</span><output for="flower-stem" id="flower-stem-value">2.70</output>
           <input id="flower-stem" type="range" data-flower-param="stemHeight" min="1.5" max="4.2" step="0.1" value="2.7">
@@ -180,7 +216,7 @@
       <section class="parameter-section generation-section" aria-labelledby="generation-title">
         <div class="section-heading">
           <h3 id="generation-title">生成</h3>
-          <span>04</span>
+          <span>05</span>
         </div>
         <label class="field-label" for="flower-seed">随机种子</label>
         <div class="seed-control">

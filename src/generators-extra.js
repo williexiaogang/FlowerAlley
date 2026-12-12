@@ -471,7 +471,7 @@ export function createTulipGeometry(options = {}) {
           .lerp(petalPale, smoothstep(v, 0.55, 1.0) * 0.55).multiplyScalar(0.82 + rand() * 0.30);
         const boost = onRim ? 1.55 : (onRib ? 1.05 : 0.62);
         point(x, y, z, color, 0.015 + rand() * 0.016, boost * (0.60 + rand() * 0.40), 9,
-          null, [0.05 + v * 0.30 + (inner ? 0.06 : 0), 0.16, inner ? 1.06 : 0.92, 0], budAt(v, w, theta));
+          [v, w, theta, 0], [0.05 + v * 0.30 + (inner ? 0.06 : 0), 0.16, inner ? 1.06 : 0.92, 0], budAt(v, w, theta));
       }
     }
   }
@@ -784,7 +784,7 @@ export function createDandelionGeometry(options = {}) {
     const bud = [dir.x * headRadius * 0.6, dir.y * headRadius * 0.6, dir.z * headRadius * 0.6];
     const emit = (along, side1, side2, color, size, alpha, light = 1) => {
       point(dir.x * along + e1.x * side1 + e2.x * side2, dir.y * along + e1.y * side1 + e2.y * side2,
-        dir.z * along + e1.z * side1 + e2.z * side2, color, size, alpha, 10, null, [launch, delay, light, flight], bud);
+        dir.z * along + e1.z * side1 + e2.z * side2, color, size, alpha, 10, [smoothstep(along, headRadius, hubRadius), 0, 0, 0], [launch, delay, light, flight], bud);
     };
 
     // 瘦果：纺锤形，中段最粗，上段带倒刺。

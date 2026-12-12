@@ -15,6 +15,12 @@ const particleVertex = /* glsl */ `
   uniform float uDrift;
   uniform float uStemHeight;
   uniform float uPadFade;
+  uniform vec3 uTipColor;
+  uniform float uGradient;
+  uniform float uTwist;
+  uniform float uWave;
+  uniform float uLobes;
+  uniform bool uUpright;
   uniform float uBloom;
   varying vec3 vColor;
   varying float vAlpha;
@@ -134,6 +140,31 @@ const particleVertex = /* glsl */ `
       sizeBloom = coronaBloom;
     }
 
+    // aPetal.x 表示从花根到瓣尖的进度。沿花轴旋转，茎、萼和叶片保持原位。
+    bool crown = aPart == 0.0 || (aPart >= 5.0 && aPart <= 7.0) || aPart == 9.0 || aPart == 10.0;
+    float tip = crown ? clamp(aPetal.x, 0.0, 1.0) : 0.0;
+    if (crown && (uTwist != 0.0 || uWave != 0.0)) {
+      vec3 q = uUpright ? p.xzy : p;
+      vec2 radial = q.xy;
+      float weight = tip * tip * sizeBloom;
+      // 蒲公英以整颗种子为单位变形，起飞后保持小伞完整。
+      if (aPart == 10.0) {
+        radial = aBud.xz;
+        weight = bloom * (0.5 + 0.5 * normalize(aBud).y);
+      }
+      float azimuth = atan(radial.y, radial.x + 0.00001);
+      float wave = sin(uLobes * azimuth) * uWave * weight;
+      float angle = uTwist * weight;
+      float c = cos(angle), s = sin(angle);
+      q.xy = mat2(c, s, -s, c) * q.xy;
+      if (aPart == 10.0) q.z += wave * 0.55;
+      else {
+        q.xy *= 1.0 + 0.28 * wave;
+        q.z += 0.38 * wave;
+      }
+      p = uUpright ? q.xzy : q;
+    }
+
     float seed = aSeed * 6.2831853;
     if (aPart > 9.5 && aPart < 10.5) {
       // 同一把小伞共享扰动，保持冠毛和瘦果之间的距离。
@@ -169,7 +200,7 @@ const particleVertex = /* glsl */ `
     }
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(aSize * uPointScale * mix(0.72, 1.0, sizeBloom) / max(0.2, -mv.z), 0.7, 22.0);
-    vColor = aColor * petalLight;
+    vColor = mix(aColor, uTipColor, uGradient * smoothstep(0.22, 1.0, tip)) * petalLight;
     vAlpha = aAlpha * partAlpha;
     vDepth = -mv.z;
   }
@@ -203,6 +234,12 @@ export function createParticleMaterial(shared, { opacity = 1, drift = 0.018, blo
       uDrift: { value: drift },
       uStemHeight: { value: 0 },
       uPadFade: { value: 0 },
+      uTipColor: { value: new THREE.Color() },
+      uGradient: { value: 0 },
+      uTwist: { value: 0 },
+      uWave: { value: 0 },
+      uLobes: { value: 5 },
+      uUpright: { value: false },
       uBloom: { value: bloom },
     },
     vertexShader: particleVertex,

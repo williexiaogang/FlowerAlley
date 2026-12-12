@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
+import { createPalette } from './palette.js';
 import { shots, anotherShot, frameFlower } from './camera.js';
 import { createGarden } from './garden.js';
 import { createFlowerGeometry, createDaffodilGeometry, createBellflowerGeometry, createCypressVineGeometry, FLOWER_PRESETS, createVeinGeometry, createPhyllotaxisGeometry, mulberry32 } from './generators.js';
@@ -28,9 +29,11 @@ const downloadButton = document.querySelector('.download-button');
 const speciesSelect = document.getElementById('flower-species');
 const seedShuffleButton = document.getElementById('flower-shuffle');
 const parametersToggle = document.getElementById('parameters-toggle');
+const freezeBloom = document.getElementById('freeze-bloom');
 const parametersClose = document.getElementById('parameters-close');
 const parameterPanel = document.getElementById('parameter-panel');
 const parameterForm = document.getElementById('flower-form');
+const palette = createPalette(parameterForm);
 const parameterInputs = [...parameterForm.querySelectorAll('[data-flower-param]')];
 const status = document.getElementById('status');
 const hud = document.getElementById('hud');
@@ -46,7 +49,7 @@ try {
 }
 
 renderer.setPixelRatio(captureMode ? 1 : Math.min(devicePixelRatio, innerWidth < 700 ? 1.35 : 1.5));
-renderer.setSize(innerWidth, innerHeight);
+renderer.setSize(mount.clientWidth, mount.clientHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.18;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -90,7 +93,12 @@ const flowerDefinitions = {
 };
 const requestedFlower = params.get('flower');
 let flowerType = Object.hasOwn(flowerDefinitions, requestedFlower) ? requestedFlower : 'camellia';
-const flowerParams = Object.fromEntries(Object.entries(FLOWER_PRESETS).map(([type, preset]) => [type, { ...preset }]));
+const shapeDefaults = { twist: 0, wave: 0, lobes: 5 };
+const effects = { ...shapeDefaults, tipColor: '#fff08b', gradient: 0 };
+function defaults(type) {
+  return { ...FLOWER_PRESETS[type], ...effects };
+}
+const flowerParams = Object.fromEntries(Object.keys(FLOWER_PRESETS).map(type => [type, defaults(type)]));
 function createGeometry(type, seed, hero = false) {
   return flowerDefinitions[type].generator({ ...flowerParams[type], seed, hero });
 }
@@ -215,23 +223,23 @@ function applyQuality(next, automatic = false) {
   const settings = qualitySettings[next];
   updateDrawRanges();
   if (!captureMode) renderer.setPixelRatio(Math.min(devicePixelRatio, settings.dpr));
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(mount.clientWidth, mount.clientHeight);
   updatePointScale();
   qualityButton.textContent = automatic ? `${settings.label} · 自动` : settings.label;
   qualityButton.setAttribute('aria-label', `当前${qualityButton.textContent}画质，点击切换`);
 }
 
-function resize() {
-  camera.aspect = innerWidth / innerHeight;
+function resize(adjustQuality = true) {
+  camera.aspect = mount.clientWidth / mount.clientHeight;
   garden = updateGarden(flowerType, camera.aspect);
   camera.fov = camera.aspect < 0.72 ? 46 : 42;
   camera.updateProjectionMatrix();
   // 视口宽度决定起始画质；用户没有手动选过画质时，窗口变宽或变窄都跟着调整。
-  if (!qualityManual && !captureMode) {
+  if (adjustQuality && !qualityManual && !captureMode) {
     const auto = innerWidth < 700 ? 'balanced' : 'high';
     if (auto !== quality) applyQuality(auto);
   }
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(mount.clientWidth, mount.clientHeight);
   updatePointScale();
   if (paused) {
     sample(simT);
@@ -337,6 +345,7 @@ function setFlower(next, announce = true) {
   if (!flowerDefinitions[next] || recording) return;
   flushParameterRebuild();
   flowerType = next;
+  palette.resetTarget();
   shot = viewMode === 'random' ? anotherShot(next, shots[next][0]) : shots[next][0];
   rememberFlower(next);
   for (const flower of flowers) flower.points.geometry = ensureGeometry(flower, flowerType);
@@ -354,12 +363,29 @@ let heroPreviewed = false;
 
 function setParameterPanel(open) {
   const visible = open && !recording;
+  if (visible === !parameterPanel.hidden) return;
   parameterPanel.hidden = !visible;
+  document.body.classList.toggle('editing', visible);
+  resize(false);
   parametersToggle.setAttribute('aria-expanded', String(visible));
   parametersToggle.setAttribute('aria-label', visible ? '关闭花形参数面板' : '打开花形参数面板');
 }
 
+function updateEffects() {
+  const current = flowerParams[flowerType];
+  for (const flower of flowers) {
+    const u = flower.material.uniforms;
+    u.uTipColor.value.set(current.tipColor);
+    u.uGradient.value = current.gradient / 100;
+    u.uTwist.value = THREE.MathUtils.degToRad(current.twist);
+    u.uWave.value = current.wave / 100;
+    u.uLobes.value = current.lobes;
+    u.uUpright.value = ['tulip', 'lotus', 'bellflower', 'dandelion'].includes(flowerType);
+  }
+}
+
 function updateParameterOutputs() {
+  palette.sync();
   for (const input of parameterInputs) {
     const output = document.getElementById(`${input.id}-value`);
     if (!output) continue;
@@ -397,6 +423,7 @@ function syncParameterForm() {
     input.value = current[input.dataset.flowerParam];
   }
   updateParameterOutputs();
+  updateEffects();
 }
 
 function replaceGeometry(flower) {
@@ -448,6 +475,14 @@ parameterForm.addEventListener('input', (event) => {
   if (input.type !== 'color' && input.value === '') return;
   const value = input.type === 'color' ? input.value : Number(input.value);
   flowerParams[flowerType][key] = key === 'seed' ? Math.max(1, Math.round(value)) : value;
+  if (Object.hasOwn(effects, key)) {
+    const current = flowerParams[flowerType];
+    if (key === 'tipColor' && !current.gradient) current.gradient = 85;
+    if (key === 'lobes' && !current.wave) current.wave = 45;
+    syncParameterForm();
+    draw();
+    return;
+  }
   updateParameterOutputs();
   queueFlowerRebuild(input.type === 'range' || input.type === 'color');
 });
@@ -458,15 +493,35 @@ parametersToggle.addEventListener('click', () => {
   setParameterPanel(open);
   if (open) status.textContent = `${flowerDefinitions[flowerType].label}参数面板已打开，所有花种共用同一套控制`;
 });
+freezeBloom.addEventListener('click', () => {
+  if (recording) return;
+  if (paused && simT === DURATION / 2) window.__play();
+  else window.__seek(DURATION / 2);
+});
 parametersClose.addEventListener('click', () => {
   setParameterPanel(false);
   parametersToggle.focus();
 });
 document.getElementById('flower-reset').addEventListener('click', () => {
-  flowerParams[flowerType] = { ...FLOWER_PRESETS[flowerType] };
+  flowerParams[flowerType] = defaults(flowerType);
+  palette.resetTarget();
   syncParameterForm();
   queueFlowerRebuild();
 });
+// 变形只改着色器参数，颜色、花种、种子和原始结构均保留。
+function changeShape(shape) {
+  Object.assign(flowerParams[flowerType], shape);
+  syncParameterForm();
+  draw();
+}
+document.getElementById('flower-mutate').addEventListener('click', () => {
+  changeShape({
+    twist: Math.round(Math.random() * 300) - 150,
+    wave: 30 + Math.floor(Math.random() * 71),
+    lobes: 2 + Math.floor(Math.random() * 15),
+  });
+});
+document.getElementById('flower-straight').addEventListener('click', () => changeShape(shapeDefaults));
 seedShuffleButton.addEventListener('click', () => {
   if (recording) return;
   const randomValue = new Uint32Array(1);
@@ -574,6 +629,9 @@ function draw() {
 }
 
 function updatePlayButton() {
+  const frozen = paused && simT === DURATION / 2;
+  freezeBloom.textContent = frozen ? '继续播放' : '定格盛开';
+  freezeBloom.setAttribute('aria-pressed', String(frozen));
   // SVG 元素没有 hidden 这个 IDL 属性，只能切换属性，否则图标不会变。
   playButton.querySelector('.icon-play').toggleAttribute('hidden', !paused);
   playButton.querySelector('.icon-pause').toggleAttribute('hidden', paused);
@@ -663,7 +721,7 @@ speciesSelect.addEventListener('change', () => setFlower(speciesSelect.value));
 
 renderer.domElement.addEventListener('pointermove', (event) => {
   if (freeView || recording || captureMode) return;
-  pointerTarget.set((event.clientX / innerWidth - 0.5) * 2, -(event.clientY / innerHeight - 0.5) * 2);
+  pointerTarget.set((event.clientX / mount.clientWidth - 0.5) * 2, -(event.clientY / mount.clientHeight - 0.5) * 2);
 });
 renderer.domElement.addEventListener('pointerleave', () => pointerTarget.set(0, 0));
 addEventListener('keydown', (event) => {
@@ -675,7 +733,7 @@ addEventListener('keydown', (event) => {
     togglePlay();
   }
 });
-addEventListener('resize', resize);
+addEventListener('resize', () => resize());
 
 // —— 浏览器内录制：优先 MP4，其他浏览器自动使用 WebM；只录画布，不录 UI ——
 function selectMimeType() {
@@ -776,7 +834,7 @@ window.__setQuality = applyQuality;
 window.__setView = (free) => setViewMode(free ? 'free' : 'auto');
 window.__setFlower = setFlower;
 window.__setFlowerParams = (next = {}) => {
-  for (const key of Object.keys(FLOWER_PRESETS[flowerType])) {
+  for (const key of Object.keys(flowerParams[flowerType])) {
     if (Object.hasOwn(next, key)) flowerParams[flowerType][key] = next[key];
   }
   syncParameterForm();
