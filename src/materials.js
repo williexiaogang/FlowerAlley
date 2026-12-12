@@ -13,6 +13,8 @@ const particleVertex = /* glsl */ `
   uniform float uPhase;
   uniform float uPointScale;
   uniform float uDrift;
+  uniform float uStemHeight;
+  uniform float uPadFade;
   uniform float uBloom;
   varying vec3 vColor;
   varying float vAlpha;
@@ -143,12 +145,27 @@ const particleVertex = /* glsl */ `
       p.z += sin(uPhase + seed * 2.3 + p.x * 1.4) * uDrift * 0.8;
     }
 
+    // 同一高度共享风偏移，根部固定，叶尖额外轻摆。
+    if (uStemHeight > 0.0) {
+      float flex = smoothstep(-uStemHeight, 0.0, p.y);
+      p.x += flex * (0.055 * sin(uPhase) + 0.022 * sin(3.0 * uPhase));
+      if (aPart == 3.0) p.y += 0.035 * aPetal.x * sin(2.0 * uPhase + aPetal.y);
+    }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     if (aPart > 0.5 && aPart < 1.5) {
       // 花心从背面看被花瓣挡住一部分：只压暗、不隐藏，否则转到背面会出现空洞。
       vec3 flowerNormal = normalize(mat3(modelViewMatrix) * vec3(0.0, 0.0, 1.0));
       float facing = dot(flowerNormal, normalize(-mv.xyz));
       partAlpha *= mix(0.50, 1.0, smoothstep(-0.20, 0.60, facing));
+    }
+    // 细茎和枝梗在暗色远景前仍需保持连续。
+    if (aPart == 2.0) petalLight *= 1.85;
+    if (aPart == 3.0) petalLight *= 2.0;
+    // 从上方看荷花时，花瓣下的叶片会透过点云，随视线接近花轴逐渐压暗。
+    if (uPadFade > 0.0 && (aPart == 2.0 || aPart == 3.0)) {
+      vec3 axis = normalize(modelViewMatrix[1].xyz);
+      float overhead = dot(axis, normalize(-modelViewMatrix[3].xyz));
+      partAlpha *= 1.0 - 0.94 * smoothstep(0.60, 0.93, overhead);
     }
     gl_Position = projectionMatrix * mv;
     gl_PointSize = clamp(aSize * uPointScale * mix(0.72, 1.0, sizeBloom) / max(0.2, -mv.z), 0.7, 22.0);
@@ -184,6 +201,8 @@ export function createParticleMaterial(shared, { opacity = 1, drift = 0.018, blo
       uPointScale: shared.pointScale,
       uOpacity: { value: opacity },
       uDrift: { value: drift },
+      uStemHeight: { value: 0 },
+      uPadFade: { value: 0 },
       uBloom: { value: bloom },
     },
     vertexShader: particleVertex,

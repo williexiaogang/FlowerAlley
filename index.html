@@ -50,10 +50,11 @@
           <svg class="icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12M16 6v12"/></svg>
           <span>暂停</span>
         </button>
-        <button id="view-mode" class="control-button view-button" type="button" aria-label="切换到自由旋转视角" aria-pressed="false">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.5-5.8L20 8.7M20 4v4.7h-4.7M20 12a8 8 0 0 1-13.5 5.8L4 15.3M4 20v-4.7h4.7"/></svg>
-          <span>旋转</span>
-        </button>
+        <select id="view-mode" class="control-button" aria-label="运镜模式">
+          <option value="auto">专属运镜</option>
+          <option value="random">随机运镜</option>
+          <option value="free">自由旋转</option>
+        </select>
       </div>
       <span class="control-divider" aria-hidden="true"></span>
       <button id="quality" class="control-button quality-button" type="button" aria-label="切换画质">均衡</button>

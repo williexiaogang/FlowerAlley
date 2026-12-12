@@ -134,7 +134,7 @@ export function createFlowerGeometry(options = {}) {
         let v = rand() * 2 - 1;
         const distribution = rand();
         // 45% 描外轮廓、45% 组成纵向纹理，其余少量粒子保留花瓣体积。
-        if (distribution < 0.40) v = (v < 0 ? -1 : 1) * (0.90 + rand() * 0.10);
+        if (distribution < 0.40) v = (v < 0 ? -1 : 1) * (0.975 + rand() * 0.025);
         else if (distribution < 0.75) v = Math.round(v * veinSegments) / veinSegments + (rand() - 0.5) * 0.025;
 
         const edgeWave = 1 + Math.sin(u * Math.PI * 3 + petalSeed * Math.PI * 2) * edgeWaveStrength;
@@ -161,7 +161,7 @@ export function createFlowerGeometry(options = {}) {
         // 内层的轮廓线落进外层的暗区，前后层次才读得出来。
         const rim = THREE.MathUtils.smoothstep(u, 0.28, 0.92);
         const onVein = distribution >= 0.40 && distribution < 0.75;
-        const edgeBoost = Math.abs(v) > 0.88 ? 0.35 + rim * 1.85 : (onVein ? 0.55 + rim * 0.95 : 0.55 + rim * 0.45);
+        const edgeBoost = Math.abs(v) > 0.88 ? 0.7 + rim * 2.2 : (onVein ? 0.55 + rim * 0.95 : 0.55 + rim * 0.45);
         point(
           x, y, z, petalColor, 0.016 + rand() * 0.016, edgeBoost * (0.55 + rand() * 0.45), 0,
           [u, v, angle, petalSeed], [length, width, layerIndex, delay], [budX, budY, budZ],
@@ -218,26 +218,29 @@ export function createFlowerGeometry(options = {}) {
   }
 
   // 花茎和叶片只保留少量暗绿粒子，避免抢走花瓣的高光。
+  const twig = new THREE.Color(0x957552);
   const stemCount = count(850, 260);
   for (let i = 0; i < stemCount; i++) {
     const progress = rand();
     const y = -0.15 - progress * settings.stemHeight;
     const x = Math.sin(progress * 2.2) * 0.17 + (rand() - 0.5) * 0.035;
     const z = -0.11 + (rand() - 0.5) * 0.04;
-    point(x, y, z, leafBase, 0.012 + rand() * 0.016, 0.22 + rand() * 0.34, 2);
+    point(x, y, z, twig, 0.021 + rand() * 0.016, (0.53 + rand() * 0.34) * THREE.MathUtils.smoothstep(progress * settings.stemHeight, 0.2, 1.08), 2);
   }
 
-  const leafSamples = count(350, 90);
+  const leafSamples = count(540, 110);
   for (let leaf = 0; leaf < settings.leafCount; leaf++) {
     const direction = leaf % 2 === 0 ? -1 : 1;
-    const rootY = -0.65 - (leaf / Math.max(1, settings.leafCount - 1)) * (settings.stemHeight - 0.85);
+    const depth = THREE.MathUtils.lerp(Math.min(1.38, settings.stemHeight * 0.75), settings.stemHeight * 0.86,
+      leaf / Math.max(1, settings.leafCount - 1));
+    const rootY = -0.15 - depth;
     for (let i = 0; i < leafSamples; i++) {
       const u = rand();
-      const v = rand() * 2 - 1;
-      const x = direction * u * (0.72 + (leaf % 2) * 0.12);
-      const y = rootY + u * 0.34 + v * 0.14 * settings.leafWidth * Math.sin(Math.PI * u);
-      const z = -0.10 + Math.sin(Math.PI * u) * 0.06;
-      point(x, y, z, leafBase, 0.012 + rand() * 0.015, 0.18 + rand() * 0.35, 3);
+      const v = i % 4 === 0 ? 0 : i % 4 === 1 ? -1 : i % 4 === 2 ? 1 : rand() * 2 - 1;
+      const x = Math.sin((-0.15 - rootY) / settings.stemHeight * 2.2) * 0.17 + direction * u * (0.92 + (leaf % 2) * 0.12);
+      const y = rootY + u * 0.24 + v * 0.20 * settings.leafWidth * Math.sin(Math.PI * u);
+      const z = -0.11 + Math.sin(Math.PI * u) * 0.11 + v * 0.07 * Math.sin(Math.PI * u);
+      point(x, y, z, leafBase, 0.023 + rand() * 0.010, i % 4 === 3 ? 0.38 : 0.9, 3, [u, leaf, 0, 0]);
     }
   }
 
@@ -311,7 +314,7 @@ export function createDaffodilGeometry(options = {}) {
       const u = rand();
       let v = rand() * 2 - 1;
       const distribution = rand();
-      if (distribution < 0.38) v = (v < 0 ? -1 : 1) * (0.91 + rand() * 0.09);
+      if (distribution < 0.38) v = (v < 0 ? -1 : 1) * (0.975 + rand() * 0.025);
       else if (distribution < 0.92) v = Math.round(v * veinSegments) / veinSegments + (rand() - 0.5) * 0.022;
 
       const edgeWave = 1 + Math.sin(u * Math.PI * 3 + petalSeed * Math.PI * 2) * edgeWaveStrength;
@@ -333,7 +336,7 @@ export function createDaffodilGeometry(options = {}) {
       const budY = Math.sin(budAngle) * budRadius + Math.cos(budAngle) * budSide;
       const budZ = -0.05 + u * 1.40;
       const onVein = distribution >= 0.38 && distribution < 0.92;
-      const edgeBoost = Math.abs(v) > 0.88 ? 1.55 : (onVein ? 1.20 : 0.52);
+      const edgeBoost = Math.abs(v) > 0.88 ? 2.35 : (onVein ? 1.20 : 0.52);
       point(x, y, z, petalColor, 0.014 + rand() * 0.015, edgeBoost * (0.62 + rand() * 0.38), 0,
         [u, v, angle, petalSeed], [length, width, 2.0 + whorl * 0.15, delay], [budX, budY, budZ]);
     }
@@ -421,19 +424,19 @@ export function createDaffodilGeometry(options = {}) {
     const y = -0.12 - progress * settings.stemHeight;
     const x = Math.sin(progress * 2.0) * 0.10 + (rand() - 0.5) * 0.025;
     const z = -0.10 + (rand() - 0.5) * 0.035;
-    point(x, y, z, leafBase, 0.011 + rand() * 0.014, 0.20 + rand() * 0.32, 2);
+    point(x, y, z, leafBase, 0.019 + rand() * 0.014, 0.51 + rand() * 0.32, 2);
   }
-  const leafSamples = count(175, 60);
+  const leafSamples = count(380, 90);
   for (let leaf = 0; leaf < settings.leafCount; leaf++) {
     const direction = leaf % 2 === 0 ? -1 : 1;
-    const rootY = -0.85 - (leaf / Math.max(1, settings.leafCount - 1)) * (settings.stemHeight - 0.95);
+    const rootY = -0.12 - settings.stemHeight * (0.96 - 0.04 * (leaf % 3));
     for (let i = 0; i < leafSamples; i++) {
       const u = rand();
       const v = rand() * 2 - 1;
-      const x = direction * (0.05 + u * (0.30 + (leaf % 2) * 0.10));
-      const y = rootY + u * 1.05 + v * 0.065 * settings.leafWidth * Math.sin(Math.PI * u);
-      const z = -0.11 + Math.sin(Math.PI * u) * 0.04;
-      point(x, y, z, leafBase, 0.011 + rand() * 0.013, 0.16 + rand() * 0.30, 3);
+      const width = 0.072 * settings.leafWidth * Math.sin(Math.PI * u);
+      const x = 0.095 + direction * u * (0.28 + leaf * 0.10 + 0.25 * u) + v * width;
+      const y = rootY + u * settings.stemHeight * (0.55 + 0.16 * (leaf % 2));
+      point(x, y, -0.1 + v * width, leafBase, 0.024, Math.abs(v) > 0.74 ? 0.98 : 0.56, 3, [u, leaf, 0, 0]);
     }
   }
 
@@ -711,12 +714,12 @@ export function createBellflowerGeometry(options = {}) {
       let v = rand() * 2 - 1;
       if (rand() < 0.30) v = (rand() - 0.5) * 0.08;
       const width = 0.23 * settings.leafWidth * Math.pow(Math.sin(Math.PI * u), 0.72) * (0.90 + leafSeed * 0.20);
-      const x = stemX + direction * (0.04 + u * length);
+      const x = stemX + direction * u * length;
       const y = rootY + u * lift + v * width;
       const z = -0.06 + Math.sin(Math.PI * u) * 0.075 + v * v * 0.025;
       const color = leafBase.clone().lerp(sepalBase, Math.max(0, 1 - Math.abs(v) * 4) * 0.28)
         .multiplyScalar(0.68 + rand() * 0.38);
-      point(x, y, z, color, 0.014 + rand() * 0.016, 0.40 + rand() * 0.38, 3);
+      point(x, y, z, color, 0.019 + rand() * 0.016, 0.46 + rand() * 0.38, 3, [u, leaf, 0, 0]);
     }
   }
 
@@ -925,6 +928,9 @@ export function createCypressVineGeometry(options = {}) {
   for (let leaf = 0; leaf < settings.leafCount; leaf++) {
     const direction = leaf % 2 === 0 ? -1 : 1;
     const rootY = -0.55 - (leaf / Math.max(1, settings.leafCount - 1)) * (settings.stemHeight - 0.80);
+    const stemT = (-0.15 - rootY) / settings.stemHeight;
+    const angle = stemT * TAU * 1.35;
+    const rootX = Math.sin(angle) * 0.18 * (0.35 + stemT);
     const length = 0.65 + rand() * 0.28;
     const samples = count(480, 150);
     for (let i = 0; i < samples; i++) {
@@ -933,11 +939,11 @@ export function createCypressVineGeometry(options = {}) {
       const side = rand() < 0.5 ? -1 : 1;
       const q = rand();
       const leafletLength = (0.07 + 0.21 * Math.pow(Math.sin(Math.PI * u), 0.60)) * settings.leafWidth;
-      const x = direction * (u * length + (rachis ? 0 : q * leafletLength * 0.45));
+      const x = rootX + direction * (u * length + (rachis ? 0 : q * leafletLength * 0.45));
       const y = rootY + u * 0.34 + (rachis ? (rand() - 0.5) * 0.012 : side * q * leafletLength);
-      const z = -0.11 + Math.sin(Math.PI * u) * 0.05 + (rachis ? 0 : side * q * 0.025);
+      const z = -0.12 + Math.cos(angle) * 0.075 + Math.sin(Math.PI * u) * 0.05 + (rachis ? 0 : side * q * 0.025);
       const color = leafBase.clone().lerp(sepalBase, rachis ? 0.30 : 0.08).multiplyScalar(0.72 + rand() * 0.36);
-      point(x, y, z, color, 0.010 + rand() * 0.013, 0.30 + rand() * 0.36, 3);
+      point(x, y, z, color, 0.016 + rand() * 0.013, 0.42 + rand() * 0.36, 3, [u, leaf, 0, 0]);
     }
   }
 

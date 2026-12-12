@@ -243,6 +243,8 @@ h1 {
 .control-button:hover { background: var(--hover); }
 .control-button:active { transform: scale(0.97); }
 .control-button:disabled { opacity: 0.45; }
+#view-mode { padding-inline: 8px 4px; }
+#view-mode option { background: var(--ink-900); color: var(--text); }
 .quality-button { min-width: 62px; color: var(--muted); font: 11px/1 var(--font-mono); }
 .parameters-button { border-color: var(--line); background: oklch(0.25 0.028 165 / 0.46); }
 .parameters-button[aria-expanded="true"] { border-color: var(--sage-300); background: var(--hover); }
@@ -485,12 +487,17 @@ input[type="range"]::-moz-range-thumb { width: 9px; height: 9px; border: 3px sol
   .gesture-hint { margin-left: 10px; font-size: 9px; }
   .control-bar { gap: 4px; padding: 5px; border-radius: 18px; }
   .control-button { min-height: 42px; padding-inline: 12px; }
-  #view-mode span, .download-button span, .button-meta { display: none; }
+  .download-button span, .button-meta { display: none; }
   .quality-button { min-width: 52px; }
   .parameter-panel { bottom: max(178px, calc(env(safe-area-inset-bottom) + 166px)); height: min(62dvh, 580px); }
   .parameter-header { padding: 20px 18px 0; }
   .parameter-intro { padding: 10px 18px 16px; }
   .parameter-form { padding: 0 12px 14px; }
+}
+
+@media (max-width: 375px) {
+  #play span { display: none; }
+  .control-button { padding-inline: 7px; }
 }
 
 @media (max-width: 350px) {
